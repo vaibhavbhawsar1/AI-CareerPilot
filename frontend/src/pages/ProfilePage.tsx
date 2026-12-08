@@ -386,6 +386,26 @@ export const ProfilePage: React.FC = () => {
             <strong>Certifications:</strong> {parsedPreview.certifications.length} ·{' '}
             <strong>Activities:</strong> {parsedPreview.achievements.length}
           </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs bg-white p-3 rounded-xl border border-oak-200">
+            <div className="truncate">
+              <span className="text-obsidian-500">LinkedIn:</span>{' '}
+              <strong>{parsedPreview.extracted_linkedin || 'Not embedded in file'}</strong>
+            </div>
+            <div className="truncate">
+              <span className="text-obsidian-500">GitHub:</span>{' '}
+              <strong>{parsedPreview.extracted_github || 'Not embedded in file'}</strong>
+            </div>
+            <div className="truncate">
+              <span className="text-obsidian-500">Portfolio:</span>{' '}
+              <strong>{parsedPreview.extracted_portfolio || 'Not embedded in file'}</strong>
+            </div>
+          </div>
+          {parsedPreview.extracted_other_links && parsedPreview.extracted_other_links.length > 0 && (
+            <div className="text-xs text-obsidian-700">
+              <strong>Other Links:</strong>{' '}
+              {parsedPreview.extracted_other_links.map((l) => `${l.label} (${l.url})`).join(', ')}
+            </div>
+          )}
         </div>
       )}
 

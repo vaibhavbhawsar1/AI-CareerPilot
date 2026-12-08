@@ -288,7 +288,7 @@ def test_ligature_and_summary_resume_parser():
     from app.services.resume_parser import parse_resume_text
 
     raw = (
-        "Vaibhav Bhawsar\n+91 7389681346\nIndore, M.P\nvaibhav@example.com\n"
+        "Vaibhav Bhawsar\n+91 7389681346\nIndore, M.P\nvaibhav@example.com | linkedin.com/in/vaibhav-b | github.com/vaibhav1 | mydemo.vercel.app\n"
         "Professional Summary\nCSE student skilled in Python and SQL.\n"
         "Projects\nTrading System\n• Built pipeline for signal\ngeneration.\n"
         "Certi\ufb01cations\nDSA Certi\ufb01cation in C++\n"
@@ -296,6 +296,9 @@ def test_ligature_and_summary_resume_parser():
     )
     parsed = parse_resume_text("sample.pdf", raw)
     assert parsed["extracted_location"] == "Indore, M.P"
+    assert parsed["extracted_linkedin"] == "https://linkedin.com/in/vaibhav-b"
+    assert parsed["extracted_github"] == "https://github.com/vaibhav1"
+    assert parsed["extracted_portfolio"] == "https://mydemo.vercel.app"
     assert "CSE student skilled in Python and SQL." in parsed["extracted_summary"]
     assert len(parsed["projects"]) == 1
     assert parsed["projects"][0]["highlights"] == ["Built pipeline for signal generation."]

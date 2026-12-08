@@ -114,6 +114,12 @@ def update_integrations(
                     last_synced_at=datetime.now(timezone.utc) if item.authorized else None,
                 )
             )
+        if item.provider == "linkedin":
+            profile.linkedin_url = item.handle_or_url if item.authorized else ""
+        elif item.provider == "github":
+            profile.github_url = item.handle_or_url if item.authorized else ""
+        elif item.provider == "portfolio":
+            profile.portfolio_url = item.handle_or_url if item.authorized else ""
     log_activity(db, profile.id, "Integrations Updated", "Updated authorized platform connections")
     db.commit()
     return list_integrations(current_user=current_user, db=db)

@@ -40,17 +40,36 @@ SECTION_HEADERS = {
 
 
 def extract_pdf_links(content: bytes) -> List[str]:
-    """Extract embedded hyperlink URIs from a PDF file."""
+    """Extract embedded hyperlink URIs from a PDF file via links, annotations, and PDF action objects."""
     uris: List[str] = []
     seen = set()
+
+    def _add(raw_uri: str):
+        u = (raw_uri or "").strip()
+        if not u or u.startswith(("mailto:", "tel:", "javascript:", "#")):
+            return
+        if not u.startswith(("http://", "https://")) and "." in u:
+            u = f"https://{u.lstrip('/')}"
+        if u not in seen:
+            uris.append(u)
+            seen.add(u)
+
     try:
         doc = fitz.open(stream=content, filetype="pdf")
         for page in doc:
             for link in page.get_links():
-                uri = (link.get("uri") or "").strip()
-                if uri and uri not in seen and not uri.startswith("mailto:"):
-                    uris.append(uri)
-                    seen.add(uri)
+                _add(link.get("uri") or "")
+            for annot in page.annots() or []:
+                info = getattr(annot, "info", {}) or {}
+                if info.get("content"):
+                    for m in re.findall(r"https?://[^\s<>\")]+", info["content"]):
+                        _add(m)
+                try:
+                    obj_str = doc.xref_object(annot.xref, compressed=False)
+                    for m in re.findall(r"/URI\s*\(([^)]+)\)", obj_str):
+                        _add(m)
+                except Exception:
+                    pass
         doc.close()
     except Exception:
         pass
@@ -161,6 +180,20 @@ def _classify_profile_links(raw_text: str, extra_uris: List[str] | None = None) 
     for m in re.findall(r"https?://[^\s<>\")]+", raw_text):
         clean = m.rstrip(".,;|")
         if clean not in urls:
+            urls.append(clean)
+
+    # Also match schemeless profile/portfolio URLs in plain text (e.g. linkedin.com/in/..., github.com/...)
+    schemeless_pattern = (
+        r"(?<![A-Za-z0-9@])(?:www\.)?(?:"
+        r"linkedin\.com/(?:in|pub)/[A-Za-z0-9._-]+|"
+        r"github\.com/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?|"
+        r"(?:leetcode|kaggle|hackerrank|codeforces)\.com/[A-Za-z0-9._/-]+|"
+        r"[A-Za-z0-9-]+\.(?:vercel\.app|netlify\.app|github\.io)(?:/[A-Za-z0-9._/-]*)?"
+        r")"
+    )
+    for m in re.findall(schemeless_pattern, raw_text, flags=re.IGNORECASE):
+        clean = f"https://{m.rstrip('.,;|')}"
+        if clean.lower() not in {u.lower() for u in urls}:
             urls.append(clean)
 
     linkedin = ""

@@ -8,6 +8,7 @@ from app.models.models import (
     CandidateSkill,
     Education,
     Experience,
+    Integration,
     JobMatch,
     Project,
     User,
@@ -78,6 +79,30 @@ def update_profile(
             for item in payload.other_links
             if item.label.strip() and item.url.strip()
         ]
+
+    # Keep authorized integrations in sync when profile links are updated
+    for prov, field_name in [("linkedin", "linkedin_url"), ("github", "github_url"), ("portfolio", "portfolio_url")]:
+        link_val = getattr(payload, field_name)
+        if link_val is not None:
+            integ = (
+                db.query(Integration)
+                .filter(Integration.profile_id == profile.id, Integration.provider == prov)
+                .first()
+            )
+            cleaned_link = link_val.strip()
+            if integ:
+                integ.handle_or_url = cleaned_link
+                if cleaned_link:
+                    integ.authorized = True
+            elif cleaned_link:
+                db.add(
+                    Integration(
+                        profile_id=profile.id,
+                        provider=prov,
+                        handle_or_url=cleaned_link,
+                        authorized=True,
+                    )
+                )
 
     if payload.full_name:
         current_user.full_name = payload.full_name

@@ -126,6 +126,11 @@ def calculate_completion(profile: CandidateProfile) -> int:
 
 
 def serialize_profile(profile: CandidateProfile) -> ProfileResponse:
+    integ_map = {
+        integ.provider: (integ.handle_or_url or "").strip()
+        for integ in (profile.integrations or [])
+        if (integ.handle_or_url or "").strip()
+    }
     return ProfileResponse(
         id=profile.id,
         user_id=profile.user_id,
@@ -135,9 +140,9 @@ def serialize_profile(profile: CandidateProfile) -> ProfileResponse:
         location=profile.location or "",
         headline=profile.headline or "",
         summary=profile.summary or "",
-        linkedin_url=profile.linkedin_url or "",
-        github_url=profile.github_url or "",
-        portfolio_url=profile.portfolio_url or "",
+        linkedin_url=(profile.linkedin_url or "").strip() or integ_map.get("linkedin", ""),
+        github_url=(profile.github_url or "").strip() or integ_map.get("github", ""),
+        portfolio_url=(profile.portfolio_url or "").strip() or integ_map.get("portfolio", ""),
         other_links=profile.other_links or [],
         preferred_roles=profile.preferred_roles or [],
         preferred_locations=profile.preferred_locations or [],
