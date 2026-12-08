@@ -90,23 +90,90 @@ export const ProfilePage: React.FC = () => {
       .catch((e) => setError(e.message));
   }, []);
 
-  const handleSave = async () => {
-    if (!profile) return;
+  const persistProfileUpdate = async (nextProfile: CandidateProfile, okMessage: string) => {
     setSaving(true);
     setError('');
     setMessage('');
     try {
       const updated = await apiRequest<CandidateProfile>('/profile', {
         method: 'PUT',
-        body: JSON.stringify(profile),
+        body: JSON.stringify(nextProfile),
       });
       setProfile(updated);
-      setMessage('Profile saved & verified! AI job match scores refreshed.');
+      setMessage(okMessage);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
     } finally {
       setSaving(false);
     }
+  };
+
+  const mergeCommaTokens = (existing: string[], pending: string): string[] => {
+    const items = pending
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (items.length === 0) return existing;
+    const seen = new Set(existing.map((x) => x.toLowerCase()));
+    const next = [...existing];
+    for (const item of items) {
+      if (!seen.has(item.toLowerCase())) {
+        next.push(item);
+        seen.add(item.toLowerCase());
+      }
+    }
+    return next;
+  };
+
+  const handleSave = async () => {
+    if (!profile) return;
+    let nextProfile: CandidateProfile = { ...profile };
+
+    if (newSkill.trim()) {
+      const existingSkillNames = new Set(nextProfile.skills.map((s) => s.name.toLowerCase()));
+      const extraSkills = newSkill
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s && !existingSkillNames.has(s.toLowerCase()))
+        .map((name) => ({ name, proficiency: 'Intermediate', verified: true }));
+      if (extraSkills.length > 0) {
+        nextProfile = { ...nextProfile, skills: [...nextProfile.skills, ...extraSkills] };
+      }
+      setNewSkill('');
+    }
+    if (newCert.trim()) {
+      nextProfile = { ...nextProfile, certifications: mergeCommaTokens(nextProfile.certifications, newCert) };
+      setNewCert('');
+    }
+    if (newAchievement.trim()) {
+      nextProfile = { ...nextProfile, achievements: mergeCommaTokens(nextProfile.achievements, newAchievement) };
+      setNewAchievement('');
+    }
+    if (newRole.trim()) {
+      nextProfile = { ...nextProfile, preferred_roles: mergeCommaTokens(nextProfile.preferred_roles, newRole) };
+      setNewRole('');
+    }
+    if (newLocation.trim()) {
+      nextProfile = {
+        ...nextProfile,
+        preferred_locations: mergeCommaTokens(nextProfile.preferred_locations, newLocation),
+      };
+      setNewLocation('');
+    }
+    if (newLinkLabel.trim() && newLinkUrl.trim()) {
+      nextProfile = {
+        ...nextProfile,
+        other_links: [
+          ...(nextProfile.other_links || []),
+          { label: newLinkLabel.trim(), url: newLinkUrl.trim() },
+        ],
+      };
+      setNewLinkLabel('');
+      setNewLinkUrl('');
+    }
+
+    setProfile(nextProfile);
+    await persistProfileUpdate(nextProfile, 'Profile saved & verified! AI job match scores refreshed.');
   };
 
   const handleResetProfile = async () => {
@@ -1054,11 +1121,15 @@ export const ProfilePage: React.FC = () => {
         {activeTab === 'preferences' && (
           <div className="space-y-5">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Work Mode Preference</label>
+              <label className="block text-xs font-semibold text-obsidian-700 mb-1">Work Mode Preference</label>
               <select
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
-                value={profile.work_mode_preference}
-                onChange={(e) => setProfile({ ...profile, work_mode_preference: e.target.value })}
+                className="rounded-xl border border-cream-300 px-3 py-2 text-sm bg-white text-obsidian-900"
+                value={profile.work_mode_preference || 'Any'}
+                onChange={(e) => {
+                  const nextProfile = { ...profile, work_mode_preference: e.target.value };
+                  setProfile(nextProfile);
+                  persistProfileUpdate(nextProfile, 'Work mode preference updated.');
+                }}
               >
                 <option value="Any">Any (Remote / Hybrid / Onsite)</option>
                 <option value="Remote">Remote</option>
@@ -1067,35 +1138,53 @@ export const ProfilePage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Preferred Job Roles</label>
+              <label className="block text-xs font-semibold text-obsidian-700 mb-1">Preferred Job Roles</label>
               <div className="flex gap-2 mb-2">
                 <input
                   placeholder="e.g., Data Analyst Intern"
-                  className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newRole.trim()) {
+                      e.preventDefault();
+                      const nextRoles = mergeCommaTokens(profile.preferred_roles, newRole);
+                      const nextProfile = { ...profile, preferred_roles: nextRoles };
+                      setProfile(nextProfile);
+                      setNewRole('');
+                      persistProfileUpdate(nextProfile, 'Preferred job role saved.');
+                    }
+                  }}
                 />
                 <button
                   type="button"
                   onClick={() => {
                     if (!newRole.trim()) return;
-                    setProfile({ ...profile, preferred_roles: [...profile.preferred_roles, newRole.trim()] });
+                    const nextRoles = mergeCommaTokens(profile.preferred_roles, newRole);
+                    const nextProfile = { ...profile, preferred_roles: nextRoles };
+                    setProfile(nextProfile);
                     setNewRole('');
+                    persistProfileUpdate(nextProfile, 'Preferred job role saved.');
                   }}
-                  className="rounded-xl bg-slate-900 text-white px-4 py-2 text-sm font-semibold"
+                  className="rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 px-4 py-2 text-sm font-semibold"
                 >
                   Add
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {profile.preferred_roles.map((r, i) => (
-                  <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium">
+                  <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-oak-100 border border-oak-300 text-obsidian-900 px-3 py-1 text-xs font-medium">
                     {r}
                     <button
                       type="button"
-                      onClick={() =>
-                        setProfile({ ...profile, preferred_roles: profile.preferred_roles.filter((_, idx) => idx !== i) })
-                      }
+                      onClick={() => {
+                        const nextProfile = {
+                          ...profile,
+                          preferred_roles: profile.preferred_roles.filter((_, idx) => idx !== i),
+                        };
+                        setProfile(nextProfile);
+                        persistProfileUpdate(nextProfile, 'Preferred job roles updated.');
+                      }}
                     >
                       ×
                     </button>
@@ -1105,38 +1194,53 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Preferred Locations</label>
+              <label className="block text-xs font-semibold text-obsidian-700 mb-1">Preferred Locations</label>
               <div className="flex gap-2 mb-2">
                 <input
-                  placeholder="e.g., Remote, Bengaluru"
-                  className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="e.g., Indore, Remote"
+                  className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
                   value={newLocation}
                   onChange={(e) => setNewLocation(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newLocation.trim()) {
+                      e.preventDefault();
+                      const nextLocs = mergeCommaTokens(profile.preferred_locations, newLocation);
+                      const nextProfile = { ...profile, preferred_locations: nextLocs };
+                      setProfile(nextProfile);
+                      setNewLocation('');
+                      persistProfileUpdate(nextProfile, 'Preferred location saved.');
+                    }
+                  }}
                 />
                 <button
                   type="button"
                   onClick={() => {
                     if (!newLocation.trim()) return;
-                    setProfile({ ...profile, preferred_locations: [...profile.preferred_locations, newLocation.trim()] });
+                    const nextLocs = mergeCommaTokens(profile.preferred_locations, newLocation);
+                    const nextProfile = { ...profile, preferred_locations: nextLocs };
+                    setProfile(nextProfile);
                     setNewLocation('');
+                    persistProfileUpdate(nextProfile, 'Preferred location saved.');
                   }}
-                  className="rounded-xl bg-slate-900 text-white px-4 py-2 text-sm font-semibold"
+                  className="rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 px-4 py-2 text-sm font-semibold"
                 >
                   Add
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {profile.preferred_locations.map((loc, i) => (
-                  <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium">
+                  <span key={i} className="inline-flex items-center gap-1.5 rounded-full bg-oak-100 border border-oak-300 text-obsidian-900 px-3 py-1 text-xs font-medium">
                     {loc}
                     <button
                       type="button"
-                      onClick={() =>
-                        setProfile({
+                      onClick={() => {
+                        const nextProfile = {
                           ...profile,
                           preferred_locations: profile.preferred_locations.filter((_, idx) => idx !== i),
-                        })
-                      }
+                        };
+                        setProfile(nextProfile);
+                        persistProfileUpdate(nextProfile, 'Preferred locations updated.');
+                      }}
                     >
                       ×
                     </button>

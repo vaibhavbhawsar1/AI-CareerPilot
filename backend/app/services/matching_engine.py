@@ -184,6 +184,17 @@ def compute_job_match(profile_data: Dict, job_data: Dict) -> Dict:
     pref_mode = (profile_data.get("work_mode_preference") or "Any").lower()
     job_mode = (job_data.get("work_mode") or "Remote").lower()
     e_components.append(100.0 if pref_mode in {"any", "", job_mode} else 75.0)
+    # Preferred location alignment
+    pref_locs = [
+        loc.strip().lower()
+        for loc in (profile_data.get("preferred_locations") or [])
+        if loc and loc.strip()
+    ]
+    job_loc = (job_data.get("location") or "").lower()
+    loc_matched = False
+    if pref_locs:
+        loc_matched = any(loc in job_loc or (loc == "remote" and job_mode == "remote") for loc in pref_locs)
+        e_components.append(100.0 if loc_matched else 55.0)
     e_score = round(sum(e_components) / len(e_components), 1)
 
     overall = round(0.40 * k_score + 0.30 * s_score + 0.20 * p_score + 0.10 * e_score, 1)
@@ -195,6 +206,8 @@ def compute_job_match(profile_data: Dict, job_data: Dict) -> Dict:
         why_matches.append(f"Relevant educational background ({deg} {field})".strip())
     if matching_skills:
         why_matches.append(f"Matching technical skills ({', '.join(matching_skills[:6])})")
+    if loc_matched:
+        why_matches.append(f"Matches preferred location ({job_data.get('location', 'Remote')})")
     if p_score >= 55.0 and profile_data.get("projects"):
         why_matches.append(f"Relevant academic projects ({profile_data['projects'][0].get('title', 'Portfolio project')})")
     if e_score >= 80.0:

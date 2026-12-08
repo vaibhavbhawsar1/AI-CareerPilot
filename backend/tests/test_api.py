@@ -760,3 +760,35 @@ def test_job_recommendations_require_skills_and_user_data(client: TestClient):
     all_skilled = [j["title"] for j in client.get("/api/v1/jobs?matched_only=false", headers=headers).json()]
     assert "Embedded Kernel Developer" in all_skilled
     assert "Campus Ambassador" not in all_skilled
+
+    # Preferred role + location + work mode preferences save cleanly & boost matching explanation
+    pref_save = client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "preferred_roles": ["data analyst"],
+            "preferred_locations": ["Indore"],
+            "work_mode_preference": "Onsite",
+        },
+    )
+    assert pref_save.status_code == 200
+    assert pref_save.json()["preferred_roles"] == ["data analyst"]
+    assert pref_save.json()["preferred_locations"] == ["Indore"]
+    assert pref_save.json()["work_mode_preference"] == "Onsite"
+
+    indore_job = client.post(
+        "/api/v1/jobs/ingest",
+        headers=headers,
+        json={
+            "title": "Data Analyst Trainee",
+            "company": "Indore Tech",
+            "location": "Indore, India",
+            "work_mode": "Onsite",
+            "job_type": "Internship",
+            "experience_level": "Fresher",
+            "description": "Required skills: Python, SQL.",
+            "original_url": "https://example.com/indore-da",
+        },
+    )
+    assert indore_job.status_code == 201
+    assert any("preferred location" in reason.lower() for reason in indore_job.json()["match"]["why_matches"])
