@@ -17,7 +17,7 @@ export const ATSAnalyzerPage: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    Promise.all([apiRequest<ResumeRecord[]>('/resumes'), apiRequest<Job[]>('/jobs')])
+    Promise.all([apiRequest<ResumeRecord[]>('/resumes'), apiRequest<Job[]>('/jobs?matched_only=false')])
       .then(([rData, jData]) => {
         setResumes(rData);
         setJobs(jData);

@@ -14,7 +14,7 @@ export const SkillGapPage: React.FC = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    apiRequest<Job[]>('/jobs')
+    apiRequest<Job[]>('/jobs?matched_only=false')
       .then((list) => {
         setJobs(list);
         if (!selectedJobId && list.length > 0) {

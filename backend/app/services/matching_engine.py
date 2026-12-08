@@ -64,17 +64,6 @@ def compute_job_match(profile_data: Dict, job_data: Dict) -> Dict:
         else:
             missing_skills.append(req)
 
-    # K: Required skill coverage (0-100)
-    if required_skills:
-        k_score = (len(matching_skills) / len(required_skills)) * 100.0
-    else:
-        k_score = 70.0 if candidate_norm else 30.0
-
-    # Preferred skills give a slight bonus inside K up to 100
-    if preferred_skills and required_skills:
-        pref_matched = sum(1 for p in preferred_skills if normalize_skill_name(p).lower() in candidate_norm)
-        k_score = min(100.0, k_score + (pref_matched / len(preferred_skills)) * 8.0)
-
     # Build candidate text corpus for semantic similarity S
     edu_texts = [
         f"{e.get('degree', '')} {e.get('field_of_study', '')} {e.get('institution', '')}"
@@ -88,6 +77,46 @@ def compute_job_match(profile_data: Dict, job_data: Dict) -> Dict:
         f"{ex.get('role', '')} {ex.get('company', '')} {ex.get('description', '')} {' '.join(ex.get('highlights', []))}"
         for ex in profile_data.get("experiences", [])
     ]
+    has_user_data = bool(
+        candidate_norm
+        or proj_texts
+        or exp_texts
+        or profile_data.get("preferred_roles")
+        or (profile_data.get("summary") or "").strip()
+        or (profile_data.get("headline") or "").strip()
+    )
+
+    if not required_skills:
+        return {
+            "overall_score": 0.0,
+            "skill_coverage_k": 0.0,
+            "semantic_similarity_s": 0.0,
+            "project_relevance_p": 0.0,
+            "eligibility_e": 0.0,
+            "matching_skills": [],
+            "missing_skills": [],
+            "why_matches": ["This listing does not specify required technical skills."],
+        }
+
+    if not has_user_data:
+        return {
+            "overall_score": 0.0,
+            "skill_coverage_k": 0.0,
+            "semantic_similarity_s": 0.0,
+            "project_relevance_p": 0.0,
+            "eligibility_e": 0.0,
+            "matching_skills": [],
+            "missing_skills": list(required_skills),
+            "why_matches": ["Add your skills, projects, or upload a resume in My Profile to match with relevant roles."],
+        }
+
+    # K: Required skill coverage (0-100)
+    k_score = (len(matching_skills) / len(required_skills)) * 100.0
+
+    # Preferred skills give a slight bonus inside K up to 100
+    if preferred_skills:
+        pref_matched = sum(1 for p in preferred_skills if normalize_skill_name(p).lower() in candidate_norm)
+        k_score = min(100.0, k_score + (pref_matched / len(preferred_skills)) * 8.0)
     candidate_corpus = " ".join(
         [
             profile_data.get("headline", ""),

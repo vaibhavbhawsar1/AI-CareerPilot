@@ -497,3 +497,44 @@ def serialize_job(
         application_status=app_status,
         application_id=app_id,
     )
+
+
+def has_candidate_matching_data(profile: CandidateProfile | None) -> bool:
+    """Return True only if the candidate provided skills, projects, experiences, preferred roles, headline, or summary."""
+    if not profile:
+        return False
+    return bool(
+        (profile.candidate_skills or [])
+        or (profile.projects or [])
+        or (profile.experiences or [])
+        or (profile.preferred_roles or [])
+        or (profile.summary or "").strip()
+        or (profile.headline or "").strip()
+    )
+
+
+def job_has_required_skills(job: Job) -> bool:
+    """Return True only when a job listing specifies at least one required skill."""
+    req = job.requirements
+    return bool(req and len(req.required_skills or []) > 0)
+
+
+def is_job_recommended_for_profile(job_out: JobOut, profile: CandidateProfile | None) -> bool:
+    """Only suggest skill-requiring jobs aligned with the candidate's entered profile data."""
+    if not profile or not has_candidate_matching_data(profile):
+        return False
+    if not job_out.requirements or not (job_out.requirements.required_skills or []):
+        return False
+    m = job_out.match
+    if not m or m.overall_score <= 0.0:
+        return False
+    if len(m.matching_skills or []) >= 1:
+        return True
+    preferred_roles = [r.strip().lower() for r in (profile.preferred_roles or []) if r and r.strip()]
+    title_low = (job_out.title or "").lower()
+    if any(role in title_low or title_low in role for role in preferred_roles):
+        return True
+    return bool(
+        (m.semantic_similarity_s >= 28.0 or m.project_relevance_p >= 30.0)
+        and m.overall_score >= 25.0
+    )

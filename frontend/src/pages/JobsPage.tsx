@@ -24,6 +24,7 @@ export const JobsPage: React.FC = () => {
   const [jobType, setJobType] = useState('All');
   const [expLevel, setExpLevel] = useState('All');
   const [skillFilter, setSkillFilter] = useState('');
+  const [matchedOnly, setMatchedOnly] = useState(true);
 
   const [showIngest, setShowIngest] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
@@ -66,6 +67,7 @@ export const JobsPage: React.FC = () => {
       if (jobType !== 'All') params.set('job_type', jobType);
       if (expLevel !== 'All') params.set('experience_level', expLevel);
       if (skillFilter) params.set('skill', skillFilter);
+      params.set('matched_only', String(matchedOnly));
       const data = await apiRequest<Job[]>(`/jobs?${params.toString()}`);
       setJobs(data);
     } catch (err) {
@@ -77,7 +79,7 @@ export const JobsPage: React.FC = () => {
 
   useEffect(() => {
     fetchJobs();
-  }, [workMode, jobType, expLevel]);
+  }, [workMode, jobType, expLevel, matchedOnly]);
 
   const handleSaveJob = async (job: Job) => {
     setPageError('');
@@ -154,7 +156,7 @@ export const JobsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Job Explorer</h1>
           <p className="text-sm text-slate-600">
-            Ranked by AI compatibility using your verified skills, projects, and eligibility.
+            Shows skill-required roles matched to the skills, projects, and preferences in your profile.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -189,8 +191,30 @@ export const JobsPage: React.FC = () => {
 
       {/* Filters */}
       <div className="bg-cream-50 rounded-2xl border border-cream-200 p-4 space-y-3">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase text-oak-700">
-          <Filter className="h-3.5 w-3.5" /> Filter Opportunities
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase text-oak-700">
+            <Filter className="h-3.5 w-3.5" /> Filter Opportunities
+          </div>
+          <div className="inline-flex rounded-xl bg-cream-200/70 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setMatchedOnly(true)}
+              className={`px-3 py-1 rounded-lg transition-colors ${
+                matchedOnly ? 'bg-obsidian-900 text-oak-200 shadow-sm' : 'text-obsidian-700 hover:text-obsidian-900'
+              }`}
+            >
+              Matched to My Profile
+            </button>
+            <button
+              type="button"
+              onClick={() => setMatchedOnly(false)}
+              className={`px-3 py-1 rounded-lg transition-colors ${
+                !matchedOnly ? 'bg-obsidian-900 text-oak-200 shadow-sm' : 'text-obsidian-700 hover:text-obsidian-900'
+              }`}
+            >
+              All Skill-Required Jobs
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           <div className="relative">
@@ -257,8 +281,33 @@ export const JobsPage: React.FC = () => {
       {loading ? (
         <div className="p-8 text-center text-obsidian-600">Evaluating job matches...</div>
       ) : jobs.length === 0 ? (
-        <div className="bg-cream-50 rounded-2xl border border-cream-200 p-10 text-center text-obsidian-600">
-          No jobs matched those filters. Try clearing filters or paste a custom job description!
+        <div className="bg-cream-50 rounded-2xl border border-cream-200 p-10 text-center space-y-3 text-obsidian-600">
+          <p className="font-semibold text-obsidian-900">
+            {matchedOnly
+              ? 'No job suggestions matched your current profile data.'
+              : 'No skill-required jobs matched those filters.'}
+          </p>
+          <p className="text-xs max-w-lg mx-auto">
+            Listings with zero required technical skills are hidden automatically. Add your skills or projects in My
+            Profile to unlock matched recommendations, or browse all skill-required jobs.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2 pt-1">
+            <Link
+              to="/profile"
+              className="rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2 text-xs font-semibold"
+            >
+              Update My Profile
+            </Link>
+            {matchedOnly && (
+              <button
+                type="button"
+                onClick={() => setMatchedOnly(false)}
+                className="rounded-xl border border-cream-300 bg-white hover:bg-oak-50 text-obsidian-800 px-4 py-2 text-xs font-semibold"
+              >
+                Show All Skill-Required Jobs
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

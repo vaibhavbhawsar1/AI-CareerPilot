@@ -14,7 +14,13 @@ from app.core.redis_client import (
 from app.core.security import get_current_user
 from app.models.models import Application, Job, JobMatch, JobRequirement, User
 from app.schemas.schemas import JobIngestRequest, JobMatchSummary, JobOut
-from app.services.helpers import compute_and_store_match, log_activity, serialize_job
+from app.services.helpers import (
+    compute_and_store_match,
+    is_job_recommended_for_profile,
+    job_has_required_skills,
+    log_activity,
+    serialize_job,
+)
 from app.services.jd_processor import parse_job_description
 from app.services.seed_data import sync_live_jobs
 
@@ -56,11 +62,12 @@ def list_jobs(
     job_type: Optional[str] = Query(default=None),
     experience_level: Optional[str] = Query(default=None),
     skill: Optional[str] = Query(default=None),
+    matched_only: bool = Query(default=True),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     filter_sig = hashlib.sha1(
-        f"{role or ''}|{location or ''}|{work_mode or ''}|{job_type or ''}|{experience_level or ''}|{skill or ''}".lower().encode()
+        f"{role or ''}|{location or ''}|{work_mode or ''}|{job_type or ''}|{experience_level or ''}|{skill or ''}|{matched_only}".lower().encode()
     ).hexdigest()[:16]
     cache_key = f"careerpilot:jobs:{current_user.id}:{filter_sig}"
     cached = cache_get_json(cache_key)
@@ -70,6 +77,8 @@ def list_jobs(
     jobs = db.query(Job).order_by(Job.posted_at.desc()).all()
     filtered: List[Job] = []
     for j in jobs:
+        if not job_has_required_skills(j):
+            continue
         if role and role.lower() not in j.title.lower() and role.lower() not in j.description.lower():
             continue
         if location and location.lower() not in j.location.lower():
@@ -87,7 +96,15 @@ def list_jobs(
         filtered.append(j)
 
     results = _attach_matches_and_status(db, current_user, filtered)
-    results.sort(key=lambda x: x.match.overall_score if x.match else 0, reverse=True)
+    if matched_only:
+        results = [r for r in results if is_job_recommended_for_profile(r, current_user.profile)]
+    results.sort(
+        key=lambda x: (
+            len(x.match.matching_skills) if x.match else 0,
+            x.match.overall_score if x.match else 0,
+        ),
+        reverse=True,
+    )
     cache_set_json(cache_key, [r.model_dump(mode="json") for r in results], ttl_seconds=120)
     return results
 
@@ -173,9 +190,16 @@ def get_recommendations(
     if isinstance(cached, list):
         return [JobOut(**item) for item in cached]
 
-    jobs = db.query(Job).all()
+    jobs = [j for j in db.query(Job).all() if job_has_required_skills(j)]
     results = _attach_matches_and_status(db, current_user, jobs)
-    results.sort(key=lambda x: x.match.overall_score if x.match else 0, reverse=True)
+    results = [r for r in results if is_job_recommended_for_profile(r, current_user.profile)]
+    results.sort(
+        key=lambda x: (
+            len(x.match.matching_skills) if x.match else 0,
+            x.match.overall_score if x.match else 0,
+        ),
+        reverse=True,
+    )
     top = results[:limit]
     cache_set_json(cache_key, [r.model_dump(mode="json") for r in top], ttl_seconds=120)
     return top

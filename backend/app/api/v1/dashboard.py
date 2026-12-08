@@ -13,6 +13,8 @@ from app.schemas.schemas import ActivityOut, DashboardOut, IntegrationItem
 from app.services.helpers import (
     calculate_completion,
     get_completion_checklist,
+    is_job_recommended_for_profile,
+    job_has_required_skills,
     log_activity,
     profile_contact_snapshot,
     sync_saved_resumes_contact,
@@ -43,11 +45,18 @@ def get_dashboard(
     if isinstance(cached, dict):
         return DashboardOut(**cached)
 
-    jobs = db.query(Job).all()
+    jobs = [j for j in db.query(Job).all() if job_has_required_skills(j)]
     matched_jobs = _attach_matches_and_status(db, current_user, jobs)
-    matched_jobs.sort(key=lambda x: x.match.overall_score if x.match else 0, reverse=True)
+    recommended = [r for r in matched_jobs if is_job_recommended_for_profile(r, profile)]
+    recommended.sort(
+        key=lambda x: (
+            len(x.match.matching_skills) if x.match else 0,
+            x.match.overall_score if x.match else 0,
+        ),
+        reverse=True,
+    )
 
-    scores = [j.match.overall_score for j in matched_jobs if j.match]
+    scores = [j.match.overall_score for j in recommended if j.match]
     avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
 
     apps = db.query(Application).filter(Application.profile_id == profile.id).all()
@@ -70,7 +79,7 @@ def get_dashboard(
         saved_jobs_count=stage_counts["Saved"],
         applications_count=len(apps),
         stage_counts=stage_counts,
-        top_recommendations=matched_jobs[:4],
+        top_recommendations=recommended[:4],
         recent_activity=[
             ActivityOut(id=l.id, action=l.action, detail=l.detail, created_at=l.created_at)
             for l in logs

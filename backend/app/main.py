@@ -9,9 +9,13 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, database_status, engine
 from app.core.redis_client import redis_status, reset_redis_client
-from app.models.models import Resume
+from app.models.models import CandidateProfile, JobMatch, Resume
 from app.services.db_migration import migrate_sqlite_to_engine
-from app.services.helpers import hydrate_resume_content
+from app.services.helpers import (
+    has_candidate_matching_data,
+    hydrate_resume_content,
+    job_has_required_skills,
+)
 from app.services.seed_data import run_all_seeds
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -38,7 +42,7 @@ def _ensure_profile_link_columns() -> None:
 
 
 def _heal_saved_resumes(db) -> None:
-    """Repair any stored resumes whose sections had mixed projects/certifications or missing links."""
+    """Repair stored resumes and drop stale matches for jobs without required skills or empty profiles."""
     resumes = db.query(Resume).all()
     changed = False
     for resume in resumes:
@@ -48,6 +52,10 @@ def _heal_saved_resumes(db) -> None:
         if healed != resume.content_json:
             resume.content_json = healed
             flag_modified(resume, "content_json")
+            changed = True
+    for jm in db.query(JobMatch).all():
+        if not jm.profile or not jm.job or not job_has_required_skills(jm.job) or not has_candidate_matching_data(jm.profile):
+            db.delete(jm)
             changed = True
     if changed:
         db.commit()

@@ -158,11 +158,16 @@ def test_end_to_end_live_student_journey(client: TestClient):
     assert sync_resp.status_code == 200
     assert sync_resp.json()["total_jobs"] >= 5
 
-    jobs_resp = client.get("/api/v1/jobs", headers=headers)
+    jobs_resp = client.get("/api/v1/jobs?matched_only=false", headers=headers)
     assert jobs_resp.status_code == 200
     live_jobs = jobs_resp.json()
     assert len(live_jobs) >= 5
     assert any("Live API" in j["source"] for j in live_jobs)
+
+    matched_resp = client.get("/api/v1/jobs", headers=headers)
+    assert matched_resp.status_code == 200
+    assert len(matched_resp.json()) >= 1
+    assert all((j.get("requirements") or {}).get("required_skills") for j in matched_resp.json())
 
     # 6. User-Provided JD ingestion (real custom job)
     ingest_resp = client.post(
@@ -663,3 +668,95 @@ def test_session_boot_id_non_polluting_upload_and_profile_reset(client: TestClie
     assert reset_json["certifications"] == []
     assert reset_json["resume_filename"] == ""
     assert client.get("/api/v1/resumes", headers=headers).json() == []
+
+
+def test_job_recommendations_require_skills_and_user_data(client: TestClient):
+    from app.services.matching_engine import compute_job_match
+
+    # Empty profile -> 0 score; empty job skills -> 0 score
+    assert compute_job_match({"skills": ["Python"], "projects": []}, {"title": "Coordinator", "description": "Scheduling", "required_skills": []})["overall_score"] == 0.0
+    assert compute_job_match({"skills": [], "projects": [], "experiences": []}, {"title": "Python Dev", "description": "Python SQL", "required_skills": ["Python", "SQL"]})["overall_score"] == 0.0
+
+    token = _register_and_token(client, "matchfilter@test.edu", "Neha Sharma")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Clear profile data completely so user has zero entered data
+    assert client.delete("/api/v1/profile/reset", headers=headers).status_code == 200
+
+    # Create 3 distinct jobs: (1) zero required skills, (2) unrelated skills, (3) matching Python/SQL skills
+    client.post(
+        "/api/v1/jobs/ingest",
+        headers=headers,
+        json={
+            "title": "Campus Ambassador",
+            "company": "Generic Co",
+            "location": "Remote",
+            "work_mode": "Remote",
+            "job_type": "Internship",
+            "experience_level": "Fresher",
+            "description": "Organize campus events, coordinate student outreach, and manage schedules.",
+            "original_url": "https://example.com/ambassador",
+        },
+    )
+    client.post(
+        "/api/v1/jobs/ingest",
+        headers=headers,
+        json={
+            "title": "Embedded Kernel Developer",
+            "company": "LowLevel Corp",
+            "location": "Remote",
+            "work_mode": "Remote",
+            "job_type": "Full-Time",
+            "experience_level": "Fresher",
+            "description": "Required skills: Rust, Kubernetes, Docker, Go.",
+            "original_url": "https://example.com/kernel",
+        },
+    )
+    client.post(
+        "/api/v1/jobs/ingest",
+        headers=headers,
+        json={
+            "title": "Python Data Engineer",
+            "company": "Insight Data",
+            "location": "Remote",
+            "work_mode": "Remote",
+            "job_type": "Internship",
+            "experience_level": "Fresher",
+            "description": "Required skills: Python, SQL, Pandas.",
+            "original_url": "https://example.com/python-data",
+        },
+    )
+
+    # With zero user data, nothing is suggested anywhere
+    dash_empty = client.get("/api/v1/dashboard", headers=headers).json()
+    assert dash_empty["top_recommendations"] == []
+    assert dash_empty["average_match_score"] == 0.0
+    assert client.get("/api/v1/recommendations", headers=headers).json() == []
+    assert client.get("/api/v1/jobs", headers=headers).json() == []
+
+    # Add Python & SQL to user profile -> only skill-requiring job matching user data is suggested
+    client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "skills": [
+                {"name": "Python", "proficiency": "Advanced", "verified": True},
+                {"name": "SQL", "proficiency": "Intermediate", "verified": True},
+            ]
+        },
+    )
+
+    dash_filled = client.get("/api/v1/dashboard", headers=headers).json()
+    rec_titles = [j["title"] for j in dash_filled["top_recommendations"]]
+    assert "Python Data Engineer" in rec_titles
+    assert "Campus Ambassador" not in rec_titles
+    assert "Embedded Kernel Developer" not in rec_titles
+
+    matched_jobs = [j["title"] for j in client.get("/api/v1/jobs", headers=headers).json()]
+    assert "Python Data Engineer" in matched_jobs
+    assert "Campus Ambassador" not in matched_jobs
+    assert "Embedded Kernel Developer" not in matched_jobs
+
+    all_skilled = [j["title"] for j in client.get("/api/v1/jobs?matched_only=false", headers=headers).json()]
+    assert "Embedded Kernel Developer" in all_skilled
+    assert "Campus Ambassador" not in all_skilled

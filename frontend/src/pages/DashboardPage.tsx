@@ -106,7 +106,7 @@ export const DashboardPage: React.FC = () => {
             <Target className="h-4 w-4 text-oak-600" />
           </div>
           <div className="mt-2 text-3xl font-extrabold text-obsidian-900 tabular-nums">{data.average_match_score}%</div>
-          <div className="mt-1 text-xs text-obsidian-600">Illustrative compatibility across active listings</div>
+          <div className="mt-1 text-xs text-obsidian-600">Matched compatibility across skill-required roles</div>
         </div>
 
         <div className="bg-cream-50/90 backdrop-blur-[2px] rounded-2xl border border-cream-200 p-5 shadow-sm">
@@ -143,7 +143,24 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </div>
           <div className="space-y-3">
-            {data.top_recommendations.map((job) => (
+            {data.top_recommendations.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-oak-300 bg-white/80 p-6 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-obsidian-900">
+                  No job recommendations yet
+                </p>
+                <p className="text-xs text-obsidian-600 max-w-md mx-auto">
+                  We only suggest jobs requiring verified technical skills that align with your profile. Add your
+                  skills, projects, or upload your resume to see matched opportunities.
+                </p>
+                <Link
+                  to="/profile"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2 text-xs font-semibold"
+                >
+                  Update My Profile →
+                </Link>
+              </div>
+            ) : (
+              data.top_recommendations.map((job) => (
               <div
                 key={job.id}
                 className="rounded-xl border border-cream-200 bg-white p-4 hover:border-oak-400 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -186,7 +203,8 @@ export const DashboardPage: React.FC = () => {
                   </Link>
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 

@@ -63,7 +63,7 @@ export const ResumeStudioPage: React.FC = () => {
     setError('');
     try {
       const [jobsData, resumesData] = await Promise.all([
-        apiRequest<Job[]>('/jobs'),
+        apiRequest<Job[]>('/jobs?matched_only=false'),
         apiRequest<ResumeRecord[]>('/resumes'),
       ]);
       setJobs(jobsData);
