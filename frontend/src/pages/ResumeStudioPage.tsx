@@ -14,6 +14,7 @@ import {
   Linkedin,
   Mail,
   Plus,
+  RefreshCw,
   Save,
   ShieldCheck,
   Trash2,
@@ -32,6 +33,7 @@ export const ResumeStudioPage: React.FC = () => {
   const [template, setTemplate] = useState('latex-classic');
   const [previewMode, setPreviewMode] = useState<'preview' | 'latex'>('preview');
   const [latexSource, setLatexSource] = useState('');
+  const [syncingProfile, setSyncingProfile] = useState(false);
   const [copiedLatex, setCopiedLatex] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -137,6 +139,26 @@ export const ResumeStudioPage: React.FC = () => {
       setError(err instanceof Error ? err.message : 'Failed to save resume edits');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSyncFromProfile = async () => {
+    if (!activeResume) return;
+    setSyncingProfile(true);
+    setMessage('');
+    setError('');
+    try {
+      const synced = await apiRequest<ResumeRecord>(`/resumes/${activeResume.id}/sync-profile`, {
+        method: 'POST',
+      });
+      setActiveResume(synced);
+      setResumes((prev) => prev.map((r) => (r.id === synced.id ? synced : r)));
+      loadLatex(synced.id);
+      setMessage('Synced resume content and header links with your verified profile!');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to sync from profile');
+    } finally {
+      setSyncingProfile(false);
     }
   };
 
@@ -256,18 +278,30 @@ export const ResumeStudioPage: React.FC = () => {
         {activeResume ? (
           <>
             <div className="xl:col-span-4 bg-cream-50 rounded-2xl border border-cream-200 p-5 space-y-4 h-fit min-w-0">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-bold text-obsidian-900 flex items-center gap-2">
                   <FileText className="h-4 w-4 text-oak-600" /> Edit Content
                 </h2>
-                <button
-                  type="button"
-                  onClick={handleSaveEdits}
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-obsidian-900 text-oak-200 px-3 py-1.5 text-xs font-semibold"
-                >
-                  <Save className="h-3.5 w-3.5 text-oak-400" /> {saving ? 'Saving...' : 'Save'}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSyncFromProfile}
+                    disabled={syncingProfile}
+                    title="Refresh contact details, links, skills, and projects from My Profile"
+                    className="inline-flex items-center gap-1 rounded-lg bg-oak-100 hover:bg-oak-200 text-obsidian-900 border border-oak-300 px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 text-oak-700 ${syncingProfile ? 'animate-spin' : ''}`} />
+                    {syncingProfile ? 'Syncing...' : 'Sync Profile'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveEdits}
+                    disabled={saving}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-obsidian-900 text-oak-200 px-3 py-1.5 text-xs font-semibold"
+                  >
+                    <Save className="h-3.5 w-3.5 text-oak-400" /> {saving ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -315,6 +349,20 @@ export const ResumeStudioPage: React.FC = () => {
                 <div className="text-xs font-bold uppercase tracking-wider text-oak-700">
                   Contact & Links (Header)
                 </div>
+                <input
+                  placeholder="Email Address (e.g. you@example.com)"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-2.5 py-1.5 text-xs"
+                  value={activeResume.content_json.contact.email || ''}
+                  onChange={(e) =>
+                    setActiveResume({
+                      ...activeResume,
+                      content_json: {
+                        ...activeResume.content_json,
+                        contact: { ...activeResume.content_json.contact, email: e.target.value },
+                      },
+                    })
+                  }
+                />
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     placeholder="Phone"

@@ -304,3 +304,142 @@ def test_ligature_and_summary_resume_parser():
     assert parsed["projects"][0]["highlights"] == ["Built pipeline for signal generation."]
     assert parsed["certifications"] == ["DSA Certification in C++"]
     assert parsed["achievements"] == ["Sports Captain"]
+
+
+def _add_docx_hyperlink(paragraph, url: str, text: str) -> None:
+    part = paragraph.part
+    r_id = part.relate_to(
+        url,
+        docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK,
+        is_external=True,
+    )
+    hyperlink = docx.oxml.shared.OxmlElement("w:hyperlink")
+    hyperlink.set(docx.oxml.shared.qn("r:id"), r_id)
+    new_run = docx.oxml.shared.OxmlElement("w:r")
+    rPr = docx.oxml.shared.OxmlElement("w:rPr")
+    new_run.append(rPr)
+    t = docx.oxml.shared.OxmlElement("w:t")
+    t.text = text
+    new_run.append(t)
+    hyperlink.append(new_run)
+    paragraph._p.append(hyperlink)
+
+
+def test_resume_auto_link_hydration_and_cross_module_sync(client: TestClient):
+    token = _register_and_token(client, "syncuser@test.edu", "Aarav Verma")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Save baseline profile without links
+    client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "phone": "+91-9988776655",
+            "location": "Pune, India",
+            "skills": [
+                {"name": "Python", "proficiency": "Advanced", "verified": True},
+                {"name": "FastAPI", "proficiency": "Intermediate", "verified": True},
+            ],
+            "projects": [
+                {
+                    "title": "Career Engine",
+                    "description": "Built API service in Python and FastAPI.",
+                    "tech_stack": ["Python", "FastAPI"],
+                    "highlights": ["Implemented REST endpoints with FastAPI"],
+                }
+            ],
+        },
+    )
+
+    # Generate resume before adding any links
+    gen = client.post("/api/v1/resumes/generate", headers=headers, json={"template": "latex-classic"})
+    assert gen.status_code == 201
+    resume_id = gen.json()["id"]
+    assert not gen.json()["content_json"]["contact"].get("linkedin")
+
+    # ATS should suggest adding professional links while missing
+    ats_before = client.post(f"/api/v1/resumes/{resume_id}/analyze", headers=headers, json={})
+    assert ats_before.status_code == 200
+    assert any("LinkedIn" in rec for rec in ats_before.json()["recommendations"])
+
+    # Verify DOCX header text + hyperlink extraction (with custom .dev domain too)
+    d = docx.Document()
+    hdr_p = d.sections[0].header.paragraphs[0]
+    _add_docx_hyperlink(hdr_p, "https://linkedin.com/in/aarav-verma", "LinkedIn")
+    _add_docx_hyperlink(hdr_p, "https://github.com/aaravverma", "GitHub")
+    d.add_paragraph("Aarav Verma | aarav.dev")
+    d.add_paragraph("Skills\nPython, FastAPI, Docker")
+    buf = io.BytesIO()
+    d.save(buf)
+    docx_res = client.post(
+        "/api/v1/profile/upload-resume",
+        headers=headers,
+        files={"file": ("aarav_updated.docx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    )
+    assert docx_res.status_code == 200
+    parsed = docx_res.json()
+    assert parsed["extracted_linkedin"] == "https://linkedin.com/in/aarav-verma"
+    assert parsed["extracted_github"] == "https://github.com/aaravverma"
+    assert parsed["extracted_portfolio"] == "https://aarav.dev"
+
+    # Save updated links + new skill on Profile -> existing resumes must auto-hydrate!
+    upd = client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "linkedin_url": "https://linkedin.com/in/aarav-verma",
+            "github_url": "https://github.com/aaravverma",
+            "portfolio_url": "https://aarav.dev",
+            "other_links": [{"label": "LeetCode", "url": "https://leetcode.com/u/aarav"}],
+            "skills": [
+                {"name": "Python", "proficiency": "Advanced", "verified": True},
+                {"name": "FastAPI", "proficiency": "Intermediate", "verified": True},
+                {"name": "Docker", "proficiency": "Intermediate", "verified": True},
+            ],
+        },
+    )
+    assert upd.status_code == 200
+
+    resumes_list = client.get("/api/v1/resumes", headers=headers).json()
+    contact = resumes_list[0]["content_json"]["contact"]
+    assert contact["linkedin"] == "https://linkedin.com/in/aarav-verma"
+    assert contact["github"] == "https://github.com/aaravverma"
+    assert contact["portfolio"] == "https://aarav.dev"
+    assert contact["other_links"] == [{"label": "LeetCode", "url": "https://leetcode.com/u/aarav"}]
+
+    latex_res = client.get(f"/api/v1/resumes/{resume_id}/latex", headers=headers).json()["latex"]
+    assert "https://linkedin.com/in/aarav-verma" in latex_res
+    assert "https://aarav.dev" in latex_res
+
+    pdf_res = client.get(f"/api/v1/resumes/{resume_id}/export?format=pdf", headers=headers)
+    assert pdf_res.status_code == 200
+    pdf_doc = fitz.open(stream=pdf_res.content, filetype="pdf")
+    pdf_uris = {lnk.get("uri") for lnk in pdf_doc[0].get_links() if lnk.get("uri")}
+    pdf_doc.close()
+    assert "https://linkedin.com/in/aarav-verma" in pdf_uris
+    assert "https://github.com/aaravverma" in pdf_uris
+    assert "https://aarav.dev" in pdf_uris
+
+    ats_after = client.post(f"/api/v1/resumes/{resume_id}/analyze", headers=headers, json={})
+    assert not any("LinkedIn" in rec for rec in ats_after.json()["recommendations"])
+
+    # One-click Sync Profile updates skills/sections too
+    synced = client.post(f"/api/v1/resumes/{resume_id}/sync-profile", headers=headers)
+    assert synced.status_code == 200
+    assert "Docker" in synced.json()["content_json"]["skills"]
+
+    # Updating authorized integration in Settings propagates to Profile & existing Resumes
+    int_upd = client.put(
+        "/api/v1/integrations",
+        headers=headers,
+        json=[
+            {"provider": "github", "handle_or_url": "https://github.com/aarav-new", "authorized": True},
+            {"provider": "portfolio", "handle_or_url": "https://aarav.dev", "authorized": False},
+        ],
+    )
+    assert int_upd.status_code == 200
+    prof_after = client.get("/api/v1/profile", headers=headers).json()
+    assert prof_after["github_url"] == "https://github.com/aarav-new"
+    assert prof_after["portfolio_url"] == ""
+    res_after_int = client.get("/api/v1/resumes", headers=headers).json()
+    assert res_after_int[0]["content_json"]["contact"]["github"] == "https://github.com/aarav-new"

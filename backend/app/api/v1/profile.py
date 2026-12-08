@@ -14,8 +14,18 @@ from app.models.models import (
     User,
 )
 from app.schemas.schemas import ParsedResumePreview, ProfileResponse, ProfileUpdate
-from app.services.helpers import log_activity, serialize_profile
-from app.services.resume_parser import extract_pdf_links, extract_text_from_file, parse_resume_text
+from app.services.helpers import (
+    log_activity,
+    profile_contact_snapshot,
+    serialize_profile,
+    sync_saved_resumes_contact,
+)
+from app.services.resume_parser import (
+    extract_docx_links,
+    extract_pdf_links,
+    extract_text_from_file,
+    parse_resume_text,
+)
 from app.services.seed_data import get_or_create_skill
 
 router = APIRouter(prefix="/profile", tags=["Candidate Profile"])
@@ -41,6 +51,7 @@ def get_profile(
     db: Session = Depends(get_db),
 ):
     profile = _get_or_create_profile(db, current_user)
+    prev_contact = profile_contact_snapshot(profile)
     return serialize_profile(profile)
 
 
@@ -51,6 +62,7 @@ def update_profile(
     db: Session = Depends(get_db),
 ):
     profile = _get_or_create_profile(db, current_user)
+    prev_contact = profile_contact_snapshot(profile)
 
     simple_fields = [
         "full_name",
@@ -174,6 +186,9 @@ def update_profile(
 
     # Invalidate cached job match scores so recommendations stay accurate after profile edits
     db.query(JobMatch).filter(JobMatch.profile_id == profile.id).delete()
+    db.flush()
+    db.expire(profile, ["integrations"])
+    sync_saved_resumes_contact(db, profile, prev_contact)
     log_activity(db, profile.id, "Profile Updated", "Updated candidate profile & verified details")
     db.commit()
     db.refresh(profile)
@@ -198,9 +213,15 @@ async def upload_and_parse_resume(
     if not raw_text:
         raise HTTPException(status_code=422, detail="Could not extract readable text from the uploaded resume.")
 
-    pdf_links = extract_pdf_links(content) if filename.lower().endswith(".pdf") else []
-    parsed = parse_resume_text(filename, raw_text, pdf_links=pdf_links)
+    lower_name = filename.lower()
+    doc_links = (
+        extract_pdf_links(content)
+        if lower_name.endswith(".pdf")
+        else (extract_docx_links(content) if lower_name.endswith(".docx") else [])
+    )
+    parsed = parse_resume_text(filename, raw_text, pdf_links=doc_links)
     profile = _get_or_create_profile(db, current_user)
+    prev_contact = profile_contact_snapshot(profile)
     profile.resume_filename = filename
     profile.parsed_resume_raw = raw_text[:8000]
     log_activity(db, profile.id, "Resume Parsed", f"Extracted structured data from {filename} for review")

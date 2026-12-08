@@ -126,7 +126,7 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const applyParsedToProfile = () => {
+  const applyParsedToProfile = async () => {
     if (!profile || !parsedPreview) return;
     const existingSkills = new Set(profile.skills.map((s) => s.name.toLowerCase()));
     const mergedSkills = [...profile.skills];
@@ -136,7 +136,19 @@ export const ProfilePage: React.FC = () => {
       }
     }
 
-    setProfile({
+    const mergedOtherLinks = [...(profile.other_links || [])];
+    const seenUrls = new Set(
+      mergedOtherLinks.map((l) => l.url.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean),
+    );
+    for (const item of parsedPreview.extracted_other_links || []) {
+      const norm = item.url.trim().replace(/\/+$/, '').toLowerCase();
+      if (norm && !seenUrls.has(norm)) {
+        mergedOtherLinks.push(item);
+        seenUrls.add(norm);
+      }
+    }
+
+    const nextProfile: CandidateProfile = {
       ...profile,
       full_name: parsedPreview.extracted_name || profile.full_name,
       email: parsedPreview.extracted_email || profile.email,
@@ -147,10 +159,7 @@ export const ProfilePage: React.FC = () => {
       linkedin_url: parsedPreview.extracted_linkedin || profile.linkedin_url || '',
       github_url: parsedPreview.extracted_github || profile.github_url || '',
       portfolio_url: parsedPreview.extracted_portfolio || profile.portfolio_url || '',
-      other_links:
-        parsedPreview.extracted_other_links && parsedPreview.extracted_other_links.length > 0
-          ? parsedPreview.extracted_other_links
-          : profile.other_links || [],
+      other_links: mergedOtherLinks,
       education: parsedPreview.education.length ? parsedPreview.education : profile.education,
       skills: mergedSkills,
       projects: parsedPreview.projects.length ? parsedPreview.projects : profile.projects,
@@ -162,9 +171,25 @@ export const ProfilePage: React.FC = () => {
         ? Array.from(new Set([...profile.achievements, ...parsedPreview.achievements]))
         : profile.achievements,
       resume_filename: parsedPreview.filename,
-    });
+    };
+
+    setProfile(nextProfile);
     setParsedPreview(null);
-    setMessage('Parsed details loaded into form (including Summary & Location). Review tabs and click "Save Verified Profile".');
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const saved = await apiRequest<CandidateProfile>('/profile', {
+        method: 'PUT',
+        body: JSON.stringify(nextProfile),
+      });
+      setProfile(saved);
+      setMessage('Extracted details & links applied and saved across Profile, Settings, and Resume Studio!');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Applied to form, but auto-save failed — click Save Verified Profile.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!profile) {
@@ -347,9 +372,10 @@ export const ProfilePage: React.FC = () => {
               </button>
               <button
                 onClick={applyParsedToProfile}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-oak-200 bg-obsidian-900 hover:bg-obsidian-800"
+                disabled={saving}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-oak-200 bg-obsidian-900 hover:bg-obsidian-800 disabled:opacity-50"
               >
-                Apply Extracted Fields
+                {saving ? 'Applying & Saving...' : 'Apply & Save to Profile'}
               </button>
             </div>
           </div>

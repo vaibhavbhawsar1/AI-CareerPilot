@@ -1,5 +1,5 @@
 import io
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import docx
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -577,12 +577,29 @@ def export_resume_pdf(content: Dict[str, Any], template: str = "latex-classic") 
     if contact_segments:
         sep = "  |  "
         sep_w = fitz.get_text_length(sep, fontname=font_reg, fontsize=9.0)
-        total_w = sum(fitz.get_text_length(lbl, fontname=font_reg, fontsize=9.0) for lbl, _ in contact_segments)
-        total_w += sep_w * max(0, len(contact_segments) - 1)
+        lines_of_segments: List[List[Tuple[str, str]]] = []
+        current_line: List[Tuple[str, str]] = []
+        current_w = 0.0
 
-        if total_w <= max_width:
-            cur_x = ((595 - total_w) / 2) if is_latex else margin_x
-            for idx, (lbl, uri) in enumerate(contact_segments):
+        for seg in contact_segments:
+            seg_w = fitz.get_text_length(seg[0], fontname=font_reg, fontsize=9.0)
+            added_w = seg_w if not current_line else sep_w + seg_w
+            if current_line and current_w + added_w > max_width:
+                lines_of_segments.append(current_line)
+                current_line = [seg]
+                current_w = seg_w
+            else:
+                current_line.append(seg)
+                current_w += added_w
+        if current_line:
+            lines_of_segments.append(current_line)
+
+        for seg_line in lines_of_segments:
+            ensure_space(13)
+            line_w = sum(fitz.get_text_length(lbl, fontname=font_reg, fontsize=9.0) for lbl, _ in seg_line)
+            line_w += sep_w * max(0, len(seg_line) - 1)
+            cur_x = ((595 - line_w) / 2) if is_latex else margin_x
+            for idx, (lbl, uri) in enumerate(seg_line):
                 seg_w = fitz.get_text_length(lbl, fontname=font_reg, fontsize=9.0)
                 seg_color = (0.12, 0.24, 0.45) if uri else muted
                 page.insert_text((cur_x, y), lbl, fontname=font_reg, fontsize=9.0, color=seg_color)
@@ -591,12 +608,10 @@ def export_resume_pdf(content: Dict[str, Any], template: str = "latex-classic") 
                         {"kind": fitz.LINK_URI, "from": fitz.Rect(cur_x, y - 9, cur_x + seg_w, y + 2), "uri": uri}
                     )
                 cur_x += seg_w
-                if idx < len(contact_segments) - 1:
+                if idx < len(seg_line) - 1:
                     page.insert_text((cur_x, y), sep, fontname=font_reg, fontsize=9.0, color=muted)
                     cur_x += sep_w
             y += 12
-        else:
-            write_wrapped(sep.join(lbl for lbl, _ in contact_segments), fontsize=9.0, color=muted)
     y += 2
 
     if content.get("summary"):

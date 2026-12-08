@@ -1,7 +1,9 @@
+import copy
 from typing import Any, Dict, List
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
-from app.models.models import ActivityLog, CandidateProfile, Job, JobMatch
+from app.models.models import ActivityLog, CandidateProfile, Job, JobMatch, Resume
 from app.schemas.schemas import (
     CompletionChecklistItem,
     EducationItem,
@@ -21,18 +23,94 @@ def log_activity(db: Session, profile_id: int, action: str, detail: str = "") ->
     db.flush()
 
 
-def profile_to_dict(profile: CandidateProfile) -> Dict[str, Any]:
+def _resolve_profile_links(profile: CandidateProfile) -> Dict[str, Any]:
+    """Resolve LinkedIn, GitHub, Portfolio, and custom links consistently across all modules."""
     authorized_links = {
-        integ.provider: integ.handle_or_url
+        integ.provider: (integ.handle_or_url or "").strip()
         for integ in (profile.integrations or [])
         if integ.authorized and (integ.handle_or_url or "").strip()
     }
-    links = {
+    raw_other = profile.other_links or []
+    other_links = [
+        {"label": (item.get("label") or "").strip(), "url": (item.get("url") or "").strip()}
+        for item in raw_other
+        if isinstance(item, dict) and (item.get("label") or "").strip() and (item.get("url") or "").strip()
+    ]
+    return {
         "linkedin": (profile.linkedin_url or "").strip() or authorized_links.get("linkedin", ""),
         "github": (profile.github_url or "").strip() or authorized_links.get("github", ""),
         "portfolio": (profile.portfolio_url or "").strip() or authorized_links.get("portfolio", ""),
-        "other_links": profile.other_links or [],
+        "other_links": other_links,
     }
+
+
+def profile_contact_snapshot(profile: CandidateProfile) -> Dict[str, Any]:
+    links = _resolve_profile_links(profile)
+    return {
+        "full_name": (profile.full_name or "").strip(),
+        "email": (profile.email or "").strip(),
+        "phone": (profile.phone or "").strip(),
+        "location": (profile.location or "").strip(),
+        "headline": (profile.headline or "").strip(),
+        "linkedin": links["linkedin"],
+        "github": links["github"],
+        "portfolio": links["portfolio"],
+        "other_links": links["other_links"],
+    }
+
+
+def hydrate_resume_content(content_json: Dict[str, Any], profile: CandidateProfile | None) -> Dict[str, Any]:
+    """Fill missing contact/link fields on a stored resume from the user's verified profile."""
+    content = copy.deepcopy(content_json or {})
+    if not profile:
+        return content
+    snap = profile_contact_snapshot(profile)
+    contact = dict(content.get("contact") or {})
+    for field in ("full_name", "email", "phone", "location", "headline", "linkedin", "github", "portfolio"):
+        if not str(contact.get(field) or "").strip() and snap[field]:
+            contact[field] = snap[field]
+    if not (contact.get("other_links") or []) and snap["other_links"]:
+        contact["other_links"] = copy.deepcopy(snap["other_links"])
+    content["contact"] = contact
+    return content
+
+
+def sync_saved_resumes_contact(
+    db: Session,
+    profile: CandidateProfile,
+    previous_contact: Dict[str, Any] | None = None,
+) -> int:
+    """Propagate updated profile contact details & links to saved resumes unless manually customized."""
+    snap = profile_contact_snapshot(profile)
+    prev = previous_contact or {}
+    updated_count = 0
+    resumes = db.query(Resume).filter(Resume.profile_id == profile.id).all()
+    for resume in resumes:
+        content = copy.deepcopy(resume.content_json or {})
+        contact = dict(content.get("contact") or {})
+        changed = False
+        for field in ("full_name", "email", "phone", "location", "headline", "linkedin", "github", "portfolio"):
+            cur_val = str(contact.get(field) or "").strip()
+            new_val = snap[field]
+            old_val = str(prev.get(field) or "").strip()
+            if (not cur_val and new_val) or (old_val and cur_val == old_val and cur_val != new_val):
+                contact[field] = new_val
+                changed = True
+        cur_other = contact.get("other_links") or []
+        prev_other = prev.get("other_links") or []
+        if (not cur_other and snap["other_links"]) or (prev_other and cur_other == prev_other and cur_other != snap["other_links"]):
+            contact["other_links"] = copy.deepcopy(snap["other_links"])
+            changed = True
+        if changed:
+            content["contact"] = contact
+            resume.content_json = content
+            flag_modified(resume, "content_json")
+            updated_count += 1
+    return updated_count
+
+
+def profile_to_dict(profile: CandidateProfile) -> Dict[str, Any]:
+    links = _resolve_profile_links(profile)
     return {
         "full_name": profile.full_name,
         "email": profile.email,
@@ -126,11 +204,7 @@ def calculate_completion(profile: CandidateProfile) -> int:
 
 
 def serialize_profile(profile: CandidateProfile) -> ProfileResponse:
-    integ_map = {
-        integ.provider: (integ.handle_or_url or "").strip()
-        for integ in (profile.integrations or [])
-        if (integ.handle_or_url or "").strip()
-    }
+    links = _resolve_profile_links(profile)
     return ProfileResponse(
         id=profile.id,
         user_id=profile.user_id,
@@ -140,10 +214,10 @@ def serialize_profile(profile: CandidateProfile) -> ProfileResponse:
         location=profile.location or "",
         headline=profile.headline or "",
         summary=profile.summary or "",
-        linkedin_url=(profile.linkedin_url or "").strip() or integ_map.get("linkedin", ""),
-        github_url=(profile.github_url or "").strip() or integ_map.get("github", ""),
-        portfolio_url=(profile.portfolio_url or "").strip() or integ_map.get("portfolio", ""),
-        other_links=profile.other_links or [],
+        linkedin_url=links["linkedin"],
+        github_url=links["github"],
+        portfolio_url=links["portfolio"],
+        other_links=links["other_links"],
         preferred_roles=profile.preferred_roles or [],
         preferred_locations=profile.preferred_locations or [],
         work_mode_preference=profile.work_mode_preference or "Any",

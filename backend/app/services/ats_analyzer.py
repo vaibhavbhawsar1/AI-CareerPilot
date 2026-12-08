@@ -7,7 +7,21 @@ def flatten_resume_text(content: Dict[str, Any]) -> str:
     """Flatten structured resume JSON into plain text for NLP keyword & readability checks."""
     parts: List[str] = []
     contact = content.get("contact", {})
-    parts.extend([contact.get("full_name", ""), contact.get("email", ""), contact.get("phone", ""), contact.get("location", "")])
+    other_links_text = " ".join(
+        f"{item.get('label', '')} {item.get('url', '')}"
+        for item in (contact.get("other_links") or [])
+        if isinstance(item, dict)
+    )
+    parts.extend([
+        contact.get("full_name", ""),
+        contact.get("email", ""),
+        contact.get("phone", ""),
+        contact.get("location", ""),
+        contact.get("linkedin", ""),
+        contact.get("github", ""),
+        contact.get("portfolio", ""),
+        other_links_text,
+    ])
     parts.append(content.get("summary", ""))
     parts.append(" ".join(content.get("skills", [])))
     for edu in content.get("education", []):
@@ -61,6 +75,9 @@ def analyze_resume_ats(content: Dict[str, Any], job_data: Optional[Dict[str, Any
     has_name = bool((contact.get("full_name") or "").strip())
     has_email = bool((contact.get("email") or "").strip())
     has_phone = bool((contact.get("phone") or "").strip())
+    has_prof_links = any(
+        bool((contact.get(k) or "").strip()) for k in ("linkedin", "github", "portfolio")
+    ) or bool(contact.get("other_links"))
     contact_count = sum([has_name, has_email, has_phone])
     contact_info_status = "Complete" if contact_count == 3 else ("Partial" if contact_count >= 1 else "Missing")
 
@@ -109,6 +126,8 @@ def analyze_resume_ats(content: Dict[str, Any], job_data: Optional[Dict[str, Any
         )
     if contact_info_status != "Complete":
         recommendations.append("Complete contact details (full name, email, and phone number).")
+    if not has_prof_links:
+        recommendations.append("Add clickable LinkedIn, GitHub, or Portfolio links in your profile or Resume Studio header.")
     if not has_summary:
         recommendations.append("Add a concise 2-3 sentence summary tailored to the target role.")
     if not has_proj_or_exp or not all(proj_descs):

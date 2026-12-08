@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.models import Job, Resume, ResumeAnalysis, User
+from app.models.models import CandidateProfile, Job, Resume, ResumeAnalysis, User
 from app.schemas.schemas import (
     ATSAnalysisOut,
     ATSAnalyzeRequest,
@@ -15,7 +15,7 @@ from app.schemas.schemas import (
     ResumeUpdateRequest,
 )
 from app.services.ats_analyzer import analyze_resume_ats
-from app.services.helpers import job_to_dict, log_activity, profile_to_dict
+from app.services.helpers import hydrate_resume_content, job_to_dict, log_activity, profile_to_dict
 from app.services.resume_studio import (
     export_resume_docx,
     export_resume_latex,
@@ -26,7 +26,7 @@ from app.services.resume_studio import (
 router = APIRouter(prefix="/resumes", tags=["Resume Studio & ATS Analyzer"])
 
 
-def _serialize_resume(r: Resume) -> ResumeOut:
+def _serialize_resume(r: Resume, profile: CandidateProfile | None = None) -> ResumeOut:
     return ResumeOut(
         id=r.id,
         profile_id=r.profile_id,
@@ -36,7 +36,7 @@ def _serialize_resume(r: Resume) -> ResumeOut:
         title=r.title,
         template=r.template,
         version=r.version,
-        content_json=r.content_json,
+        content_json=hydrate_resume_content(r.content_json, profile),
         is_uploaded=r.is_uploaded,
         created_at=r.created_at,
         updated_at=r.updated_at,
@@ -65,7 +65,7 @@ def list_resumes(
         .order_by(Resume.updated_at.desc())
         .all()
     )
-    return [_serialize_resume(r) for r in resumes]
+    return [_serialize_resume(r, current_user.profile) for r in resumes]
 
 
 @router.post("/generate", response_model=ResumeOut, status_code=201)
@@ -108,7 +108,7 @@ def generate_resume(
     log_activity(db, profile.id, "Resume Generated", f"Created tailored resume: {title}")
     db.commit()
     db.refresh(resume)
-    return _serialize_resume(resume)
+    return _serialize_resume(resume, profile)
 
 
 @router.put("/{resume_id}", response_model=ResumeOut)
@@ -127,7 +127,28 @@ def update_resume(
     log_activity(db, current_user.profile.id, "Resume Edited", f"Updated {resume.title}")
     db.commit()
     db.refresh(resume)
-    return _serialize_resume(resume)
+    return _serialize_resume(resume, current_user.profile)
+
+
+@router.post("/{resume_id}/sync-profile", response_model=ResumeOut)
+def sync_resume_with_profile(
+    resume_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile = current_user.profile
+    if not profile:
+        raise HTTPException(status_code=400, detail="Please complete your candidate profile first.")
+    resume = _get_owned_resume(db, current_user, resume_id)
+    job = db.query(Job).filter(Job.id == resume.job_id).first() if resume.job_id else None
+    resume.content_json = generate_tailored_resume_content(
+        profile_to_dict(profile),
+        job_to_dict(job) if job else None,
+    )
+    log_activity(db, profile.id, "Resume Synced", f"Synced {resume.title} with updated verified profile")
+    db.commit()
+    db.refresh(resume)
+    return _serialize_resume(resume, profile)
 
 
 @router.delete("/{resume_id}", status_code=204)
@@ -148,7 +169,8 @@ def get_resume_latex(
     db: Session = Depends(get_db),
 ):
     resume = _get_owned_resume(db, current_user, resume_id)
-    return {"latex": export_resume_latex(resume.content_json), "title": resume.title}
+    hydrated = hydrate_resume_content(resume.content_json, current_user.profile)
+    return {"latex": export_resume_latex(hydrated), "title": resume.title}
 
 
 @router.get("/{resume_id}/export")
@@ -159,22 +181,23 @@ def export_resume(
     db: Session = Depends(get_db),
 ):
     resume = _get_owned_resume(db, current_user, resume_id)
+    hydrated = hydrate_resume_content(resume.content_json, current_user.profile)
     safe_name = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in resume.title)[:60]
     if format == "tex":
-        tex = export_resume_latex(resume.content_json)
+        tex = export_resume_latex(hydrated)
         return Response(
             content=tex.encode("utf-8"),
             media_type="application/x-tex",
             headers={"Content-Disposition": f'attachment; filename="{safe_name}.tex"'},
         )
     if format == "docx":
-        data = export_resume_docx(resume.content_json, resume.template)
+        data = export_resume_docx(hydrated, resume.template)
         return Response(
             content=data,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="{safe_name}.docx"'},
         )
-    data = export_resume_pdf(resume.content_json, resume.template)
+    data = export_resume_pdf(hydrated, resume.template)
     return Response(
         content=data,
         media_type="application/pdf",
@@ -190,10 +213,11 @@ def analyze_resume(
     db: Session = Depends(get_db),
 ):
     resume = _get_owned_resume(db, current_user, resume_id)
+    hydrated = hydrate_resume_content(resume.content_json, current_user.profile)
     target_job_id = payload.job_id if payload.job_id is not None else resume.job_id
     job = db.query(Job).filter(Job.id == target_job_id).first() if target_job_id else None
 
-    result = analyze_resume_ats(resume.content_json, job_to_dict(job) if job else None)
+    result = analyze_resume_ats(hydrated, job_to_dict(job) if job else None)
     analysis = ResumeAnalysis(
         resume_id=resume.id,
         job_id=job.id if job else None,

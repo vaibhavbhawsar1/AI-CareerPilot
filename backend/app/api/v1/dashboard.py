@@ -9,7 +9,13 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.models import ActivityLog, Application, Integration, Job, User
 from app.schemas.schemas import ActivityOut, DashboardOut, IntegrationItem
-from app.services.helpers import calculate_completion, get_completion_checklist, log_activity
+from app.services.helpers import (
+    calculate_completion,
+    get_completion_checklist,
+    log_activity,
+    profile_contact_snapshot,
+    sync_saved_resumes_contact,
+)
 
 router = APIRouter(tags=["Dashboard & Integrations"])
 
@@ -71,9 +77,31 @@ def list_integrations(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not current_user.profile:
+    profile = current_user.profile
+    if not profile:
         return []
-    rows = db.query(Integration).filter(Integration.profile_id == current_user.profile.id).all()
+    rows = db.query(Integration).filter(Integration.profile_id == profile.id).all()
+    existing_providers = {r.provider for r in rows}
+    added = False
+    for provider, col_val in [
+        ("github", profile.github_url),
+        ("linkedin", profile.linkedin_url),
+        ("portfolio", profile.portfolio_url),
+    ]:
+        if provider not in existing_providers:
+            cleaned = (col_val or "").strip()
+            db.add(
+                Integration(
+                    profile_id=profile.id,
+                    provider=provider,
+                    handle_or_url=cleaned,
+                    authorized=bool(cleaned),
+                )
+            )
+            added = True
+    if added:
+        db.commit()
+        rows = db.query(Integration).filter(Integration.profile_id == profile.id).all()
     return [
         IntegrationItem(
             provider=r.provider,
@@ -94,14 +122,16 @@ def update_integrations(
     profile = current_user.profile
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found.")
+    prev_contact = profile_contact_snapshot(profile)
     for item in payload:
+        cleaned_url = (item.handle_or_url or "").strip()
         row = (
             db.query(Integration)
             .filter(Integration.profile_id == profile.id, Integration.provider == item.provider)
             .first()
         )
         if row:
-            row.handle_or_url = item.handle_or_url
+            row.handle_or_url = cleaned_url
             row.authorized = item.authorized
             row.last_synced_at = datetime.now(timezone.utc) if item.authorized else None
         else:
@@ -109,17 +139,20 @@ def update_integrations(
                 Integration(
                     profile_id=profile.id,
                     provider=item.provider,
-                    handle_or_url=item.handle_or_url,
+                    handle_or_url=cleaned_url,
                     authorized=item.authorized,
                     last_synced_at=datetime.now(timezone.utc) if item.authorized else None,
                 )
             )
         if item.provider == "linkedin":
-            profile.linkedin_url = item.handle_or_url if item.authorized else ""
+            profile.linkedin_url = cleaned_url if item.authorized else ""
         elif item.provider == "github":
-            profile.github_url = item.handle_or_url if item.authorized else ""
+            profile.github_url = cleaned_url if item.authorized else ""
         elif item.provider == "portfolio":
-            profile.portfolio_url = item.handle_or_url if item.authorized else ""
+            profile.portfolio_url = cleaned_url if item.authorized else ""
+    db.flush()
+    db.expire(profile, ["integrations"])
+    sync_saved_resumes_contact(db, profile, prev_contact)
     log_activity(db, profile.id, "Integrations Updated", "Updated authorized platform connections")
     db.commit()
     return list_integrations(current_user=current_user, db=db)

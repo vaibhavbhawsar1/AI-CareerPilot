@@ -39,38 +39,58 @@ SECTION_HEADERS = {
 }
 
 
+def _append_unique_uri(raw_uri: str, uris: List[str], seen: set[str]) -> None:
+    u = (raw_uri or "").strip().rstrip(".,;|")
+    if not u or u.startswith(("mailto:", "tel:", "javascript:", "#")):
+        return
+    if not u.startswith(("http://", "https://")) and "." in u:
+        u = f"https://{u.lstrip('/')}"
+    key = u.rstrip("/").lower()
+    if key not in seen:
+        uris.append(u)
+        seen.add(key)
+
+
 def extract_pdf_links(content: bytes) -> List[str]:
     """Extract embedded hyperlink URIs from a PDF file via links, annotations, and PDF action objects."""
     uris: List[str] = []
-    seen = set()
-
-    def _add(raw_uri: str):
-        u = (raw_uri or "").strip()
-        if not u or u.startswith(("mailto:", "tel:", "javascript:", "#")):
-            return
-        if not u.startswith(("http://", "https://")) and "." in u:
-            u = f"https://{u.lstrip('/')}"
-        if u not in seen:
-            uris.append(u)
-            seen.add(u)
+    seen: set[str] = set()
 
     try:
         doc = fitz.open(stream=content, filetype="pdf")
         for page in doc:
             for link in page.get_links():
-                _add(link.get("uri") or "")
+                _append_unique_uri(link.get("uri") or "", uris, seen)
             for annot in page.annots() or []:
                 info = getattr(annot, "info", {}) or {}
                 if info.get("content"):
                     for m in re.findall(r"https?://[^\s<>\")]+", info["content"]):
-                        _add(m)
+                        _append_unique_uri(m, uris, seen)
                 try:
                     obj_str = doc.xref_object(annot.xref, compressed=False)
                     for m in re.findall(r"/URI\s*\(([^)]+)\)", obj_str):
-                        _add(m)
+                        _append_unique_uri(m, uris, seen)
                 except Exception:
                     pass
         doc.close()
+    except Exception:
+        pass
+    return uris
+
+
+def extract_docx_links(content: bytes) -> List[str]:
+    """Extract embedded hyperlink relationship URIs across DOCX body, headers, and footers."""
+    uris: List[str] = []
+    seen: set[str] = set()
+    try:
+        word_doc = docx.Document(io.BytesIO(content))
+        parts = [word_doc.part]
+        for section in word_doc.sections:
+            parts.extend([section.header.part, section.footer.part])
+        for part in parts:
+            for rel in part.rels.values():
+                if getattr(rel, "reltype", "").endswith("/hyperlink"):
+                    _append_unique_uri(getattr(rel, "target_ref", "") or "", uris, seen)
     except Exception:
         pass
     return uris
@@ -87,7 +107,18 @@ def extract_text_from_file(filename: str, content: bytes) -> str:
         raw = "\n".join(pages).strip()
     elif lower.endswith(".docx"):
         word_doc = docx.Document(io.BytesIO(content))
-        lines = [p.text for p in word_doc.paragraphs if p.text.strip()]
+        lines: List[str] = []
+        for section in word_doc.sections:
+            for hf in (section.header, section.footer):
+                for p in hf.paragraphs:
+                    if p.text.strip():
+                        lines.append(p.text)
+                for table in hf.tables:
+                    for row in table.rows:
+                        row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                        if row_text:
+                            lines.append(row_text)
+        lines.extend([p.text for p in word_doc.paragraphs if p.text.strip()])
         for table in word_doc.tables:
             for row in table.rows:
                 row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
@@ -176,25 +207,27 @@ def _extract_location_from_header(header_lines: List[str], full_name: str, email
 
 
 def _classify_profile_links(raw_text: str, extra_uris: List[str] | None = None) -> Dict:
-    urls = list(extra_uris or [])
+    urls: List[str] = []
+    seen_keys: set[str] = set()
+    for raw_u in extra_uris or []:
+        _append_unique_uri(raw_u, urls, seen_keys)
+
     for m in re.findall(r"https?://[^\s<>\")]+", raw_text):
-        clean = m.rstrip(".,;|")
-        if clean not in urls:
-            urls.append(clean)
+        _append_unique_uri(m, urls, seen_keys)
 
     # Also match schemeless profile/portfolio URLs in plain text (e.g. linkedin.com/in/..., github.com/...)
     schemeless_pattern = (
-        r"(?<![A-Za-z0-9@])(?:www\.)?(?:"
+        r"(?<![A-Za-z0-9@.])(?:www\.)?(?:"
         r"linkedin\.com/(?:in|pub)/[A-Za-z0-9._-]+|"
         r"github\.com/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)?|"
-        r"(?:leetcode|kaggle|hackerrank|codeforces)\.com/[A-Za-z0-9._/-]+|"
-        r"[A-Za-z0-9-]+\.(?:vercel\.app|netlify\.app|github\.io)(?:/[A-Za-z0-9._/-]*)?"
+        r"(?:leetcode|kaggle|hackerrank|codeforces|medium)\.com/[A-Za-z0-9._/-]+|"
+        r"(?:linktr\.ee|bento\.me|read\.cv|topmate\.io|huggingface\.co)/[A-Za-z0-9._/-]+|"
+        r"[A-Za-z0-9-]+\.(?:vercel\.app|netlify\.app|github\.io|pages\.dev|onrender\.com)(?:/[A-Za-z0-9._/-]*)?|"
+        r"[A-Za-z0-9-]+\.(?:dev|me|tech)(?:/[A-Za-z0-9._/-]*)?"
         r")"
     )
     for m in re.findall(schemeless_pattern, raw_text, flags=re.IGNORECASE):
-        clean = f"https://{m.rstrip('.,;|')}"
-        if clean.lower() not in {u.lower() for u in urls}:
-            urls.append(clean)
+        _append_unique_uri(f"https://{m}", urls, seen_keys)
 
     linkedin = ""
     github = ""
@@ -208,14 +241,27 @@ def _classify_profile_links(raw_text: str, extra_uris: List[str] | None = None) 
         "medium.com": "Medium",
         "behance.net": "Behance",
         "dribbble.com": "Dribbble",
+        "huggingface.co": "Hugging Face",
     }
 
     for u in urls:
         low = u.lower()
-        if "linkedin.com" in low and not linkedin:
-            linkedin = u
-        elif "github.com" in low and not github:
-            github = u
+        if "linkedin.com" in low:
+            if not linkedin or ("/in/" in low and "/in/" not in linkedin.lower()):
+                linkedin = u
+        elif "github.com" in low:
+            path_part = low.split("github.com", 1)[1].split("?")[0].strip("/")
+            segments = [s for s in path_part.split("/") if s]
+            existing_segments = [
+                s for s in github.lower().split("github.com", 1)[-1].split("?")[0].strip("/").split("/") if s
+            ] if github else []
+            if not github:
+                github = u
+            elif len(existing_segments) > 1 and len(segments) == 1:
+                other_links.append({"label": "GitHub Repo", "url": github})
+                github = u
+            elif u.rstrip("/").lower() != github.rstrip("/").lower():
+                other_links.append({"label": "GitHub Repo", "url": u})
         else:
             matched_label = None
             for host, label in known_other_hosts.items():
