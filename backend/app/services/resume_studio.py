@@ -89,7 +89,9 @@ def generate_tailored_resume_content(
 
     raw_projects = [
         p for p in profile_data.get("projects", [])
-        if (p.get("title") or "").strip() and (_dedupe_bullets(p) or p.get("tech_stack"))
+        if (p.get("title") or "").strip()
+        and (p.get("title") or "").strip().lower() not in {"certifications", "achievements", "extra curricular activities"}
+        and (_dedupe_bullets(p) or (p.get("tech_stack") and "certif" not in (p.get("title") or "").lower()))
     ]
     projects = sorted(raw_projects, key=_project_score, reverse=True)
 
@@ -294,12 +296,17 @@ def export_resume_latex(content: Dict[str, Any]) -> str:
                 lines.append(r"      \resumeItemListEnd")
         lines.extend([r"  \resumeSubHeadingListEnd", ""])
 
-    certs = content.get("certifications") or []
-    achs = content.get("achievements") or []
-    if certs or achs:
-        lines.extend([r"\section{Certifications \& Leadership}", r"  \resumeItemListStart"])
-        for c in certs + achs:
+    certs = [c for c in (content.get("certifications") or []) if str(c).strip()]
+    achs = [a for a in (content.get("achievements") or []) if str(a).strip()]
+    if certs:
+        lines.extend([r"\section{Certifications}", r"  \resumeItemListStart"])
+        for c in certs:
             lines.append(rf"    \resumeItem{{{_escape_latex(c)}}}")
+        lines.extend([r"  \resumeItemListEnd", ""])
+    if achs:
+        lines.extend([r"\section{Achievements \& Activities}", r"  \resumeItemListStart"])
+        for a in achs:
+            lines.append(rf"    \resumeItem{{{_escape_latex(a)}}}")
         lines.extend([r"  \resumeItemListEnd", ""])
 
     lines.append(r"\end{document}")
@@ -443,10 +450,17 @@ def export_resume_docx(content: Dict[str, Any], template: str = "latex-classic")
                 bp = doc.add_paragraph(b, style="List Bullet")
                 bp.paragraph_format.space_after = Pt(1)
 
-    if content.get("certifications") or content.get("achievements"):
-        add_section_heading("Certifications & Achievements")
-        for cert in (content.get("certifications", []) + content.get("achievements", [])):
+    certs = [c for c in (content.get("certifications") or []) if str(c).strip()]
+    achs = [a for a in (content.get("achievements") or []) if str(a).strip()]
+    if certs:
+        add_section_heading("Certifications")
+        for cert in certs:
             bp = doc.add_paragraph(cert, style="List Bullet")
+            bp.paragraph_format.space_after = Pt(1)
+    if achs:
+        add_section_heading("Achievements & Activities")
+        for ach in achs:
+            bp = doc.add_paragraph(ach, style="List Bullet")
             bp.paragraph_format.space_after = Pt(1)
 
     buf = io.BytesIO()
@@ -650,9 +664,15 @@ def export_resume_pdf(content: Dict[str, Any], template: str = "latex-classic") 
             for b in _dedupe_bullets(proj):
                 write_wrapped(b, fontsize=9.4, indent=8, line_h=12.5, bullet_prefix="•")
 
-    if content.get("certifications") or content.get("achievements"):
-        add_heading("Certifications & Achievements")
-        for item in (content.get("certifications", []) + content.get("achievements", [])):
+    certs = [c for c in (content.get("certifications") or []) if str(c).strip()]
+    achs = [a for a in (content.get("achievements") or []) if str(a).strip()]
+    if certs:
+        add_heading("Certifications")
+        for item in certs:
+            write_wrapped(item, fontsize=9.4, indent=8, line_h=12.5, bullet_prefix="•")
+    if achs:
+        add_heading("Achievements & Activities")
+        for item in achs:
             write_wrapped(item, fontsize=9.4, indent=8, line_h=12.5, bullet_prefix="•")
 
     pdf_bytes = doc.tobytes()

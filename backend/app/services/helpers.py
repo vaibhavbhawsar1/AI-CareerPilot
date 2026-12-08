@@ -1,4 +1,5 @@
 import copy
+import re
 from typing import Any, Dict, List
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -59,8 +60,44 @@ def profile_contact_snapshot(profile: CandidateProfile) -> Dict[str, Any]:
     }
 
 
+_SECTION_NOISE_TITLES = {
+    "certifications",
+    "certificates",
+    "extra curricular activities",
+    "extracurricular activities",
+    "co-curricular activities",
+    "achievements",
+    "activities",
+    "leadership",
+    "education",
+    "skills",
+    "technical skills",
+    "projects",
+    "experience",
+    "professional summary",
+    "summary",
+}
+
+
+def _looks_like_corrupted_project(proj: Dict[str, Any], profile: CandidateProfile) -> bool:
+    title = (proj.get("title") or "").strip()
+    low = re.sub(r"[:\-_|]+", "", title).strip().lower()
+    bullets = proj.get("highlights") or ([proj["description"]] if proj.get("description") else [])
+    if not title or low in _SECTION_NOISE_TITLES:
+        return True
+    cert_lows = {(c or "").strip().lower() for c in (profile.certifications or [])}
+    ach_lows = {(a or "").strip().lower() for a in (profile.achievements or [])}
+    if title.lower() in cert_lows or title.lower() in ach_lows:
+        return True
+    if not bullets and ("certif" in low or "certified in" in low):
+        return True
+    if not bullets and (title[0].islower() or (len(title.split()) <= 2 and title.endswith("."))):
+        return True
+    return False
+
+
 def hydrate_resume_content(content_json: Dict[str, Any], profile: CandidateProfile | None) -> Dict[str, Any]:
-    """Fill missing contact/link fields on a stored resume from the user's verified profile."""
+    """Fill missing contact/link fields and heal mixed/stale projects & certifications from verified profile."""
     content = copy.deepcopy(content_json or {})
     if not profile:
         return content
@@ -72,6 +109,47 @@ def hydrate_resume_content(content_json: Dict[str, Any], profile: CandidateProfi
     if not (contact.get("other_links") or []) and snap["other_links"]:
         contact["other_links"] = copy.deepcopy(snap["other_links"])
     content["contact"] = contact
+
+    raw_projects = content.get("projects") or []
+    corrupted = any(_looks_like_corrupted_project(p, profile) for p in raw_projects if isinstance(p, dict))
+    if corrupted:
+        if profile.projects:
+            content["projects"] = [
+                {
+                    "id": p.id,
+                    "title": p.title,
+                    "description": p.description,
+                    "tech_stack": p.tech_stack or [],
+                    "url": p.url,
+                    "highlights": p.highlights or [],
+                }
+                for p in profile.projects
+                if (p.title or "").strip()
+            ]
+        else:
+            content["projects"] = [
+                p for p in raw_projects
+                if isinstance(p, dict) and not _looks_like_corrupted_project(p, profile)
+            ]
+
+    cleaned_certs = [
+        c.strip()
+        for c in (content.get("certifications") or [])
+        if isinstance(c, str) and c.strip() and c.strip().lower() not in _SECTION_NOISE_TITLES
+    ]
+    if not cleaned_certs and profile.certifications:
+        cleaned_certs = [c.strip() for c in profile.certifications if isinstance(c, str) and c.strip()]
+    content["certifications"] = cleaned_certs
+
+    cleaned_ach = [
+        a.strip()
+        for a in (content.get("achievements") or [])
+        if isinstance(a, str) and a.strip() and a.strip().lower() not in _SECTION_NOISE_TITLES
+    ]
+    if not cleaned_ach and profile.achievements:
+        cleaned_ach = [a.strip() for a in profile.achievements if isinstance(a, str) and a.strip()]
+    content["achievements"] = cleaned_ach
+
     return content
 
 
@@ -79,12 +157,25 @@ def sync_saved_resumes_contact(
     db: Session,
     profile: CandidateProfile,
     previous_contact: Dict[str, Any] | None = None,
+    previous_sections: Dict[str, Any] | None = None,
 ) -> int:
-    """Propagate updated profile contact details & links to saved resumes unless manually customized."""
+    """Propagate updated profile contact details, links, and corrected sections to saved resumes."""
     snap = profile_contact_snapshot(profile)
     prev = previous_contact or {}
+    prev_sec = previous_sections or {}
     updated_count = 0
     resumes = db.query(Resume).filter(Resume.profile_id == profile.id).all()
+    verified_projects = [
+        {
+            "id": p.id,
+            "title": p.title,
+            "description": p.description,
+            "tech_stack": p.tech_stack or [],
+            "url": p.url,
+            "highlights": p.highlights or [],
+        }
+        for p in (profile.projects or [])
+    ]
     for resume in resumes:
         content = copy.deepcopy(resume.content_json or {})
         contact = dict(content.get("contact") or {})
@@ -103,6 +194,37 @@ def sync_saved_resumes_contact(
             changed = True
         if changed:
             content["contact"] = contact
+
+        # Heal or sync projects, certifications, and achievements when empty, corrupted, or matching prior snapshot
+        cur_certs = content.get("certifications") or []
+        new_certs = list(profile.certifications or [])
+        old_certs = prev_sec.get("certifications")
+        if (not cur_certs and new_certs) or (old_certs is not None and cur_certs == old_certs and cur_certs != new_certs):
+            content["certifications"] = new_certs
+            changed = True
+
+        cur_ach = content.get("achievements") or []
+        new_ach = list(profile.achievements or [])
+        old_ach = prev_sec.get("achievements")
+        if (not cur_ach and new_ach) or (old_ach is not None and cur_ach == old_ach and cur_ach != new_ach):
+            content["achievements"] = new_ach
+            changed = True
+
+        cur_projects = content.get("projects") or []
+        has_corrupted_proj = any(
+            isinstance(p, dict) and _looks_like_corrupted_project(p, profile) for p in cur_projects
+        )
+        old_proj_titles = prev_sec.get("project_titles")
+        cur_proj_titles = [p.get("title") for p in cur_projects if isinstance(p, dict)]
+        if verified_projects and (
+            has_corrupted_proj
+            or (not cur_projects)
+            or (old_proj_titles is not None and cur_proj_titles == old_proj_titles and cur_proj_titles != [p["title"] for p in verified_projects])
+        ):
+            content["projects"] = copy.deepcopy(verified_projects)
+            changed = True
+
+        if changed:
             resume.content_json = content
             flag_modified(resume, "content_json")
             updated_count += 1

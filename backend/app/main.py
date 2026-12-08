@@ -7,7 +7,10 @@ from sqlalchemy import inspect, text
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
+from app.models.models import Resume
+from app.services.helpers import hydrate_resume_content
 from app.services.seed_data import run_all_seeds
+from sqlalchemy.orm.attributes import flag_modified
 
 
 def _ensure_profile_link_columns() -> None:
@@ -28,6 +31,22 @@ def _ensure_profile_link_columns() -> None:
                 conn.execute(text(f"ALTER TABLE candidate_profiles ADD COLUMN {col_name} {col_ddl}"))
 
 
+def _heal_saved_resumes(db) -> None:
+    """Repair any stored resumes whose sections had mixed projects/certifications or missing links."""
+    resumes = db.query(Resume).all()
+    changed = False
+    for resume in resumes:
+        if not resume.profile:
+            continue
+        healed = hydrate_resume_content(resume.content_json, resume.profile)
+        if healed != resume.content_json:
+            resume.content_json = healed
+            flag_modified(resume, "content_json")
+            changed = True
+    if changed:
+        db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
@@ -35,6 +54,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         run_all_seeds(db)
+        _heal_saved_resumes(db)
     finally:
         db.close()
     yield

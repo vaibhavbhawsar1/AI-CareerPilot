@@ -23,16 +23,40 @@ SECTION_HEADERS = {
     ],
     "education": ["education", "academic background", "academics", "qualification", "qualifications"],
     "skills": ["skills", "technical skills", "core competencies", "technologies", "skills & tools"],
-    "projects": ["projects", "academic projects", "personal projects", "key projects", "selected projects"],
+    "projects": [
+        "projects",
+        "academic projects",
+        "personal projects",
+        "key projects",
+        "selected projects",
+        "academic & personal projects",
+        "major projects",
+    ],
     "experience": ["experience", "work experience", "internships", "internship", "employment", "work history"],
-    "certifications": ["certifications", "certificates", "licenses & certifications"],
+    "certifications": [
+        "certifications",
+        "certificates",
+        "licenses & certifications",
+        "courses & certifications",
+        "certifications & courses",
+        "certifications & achievements",
+        "certifications & awards",
+        "online certifications",
+        "training & certifications",
+    ],
     "achievements": [
         "achievements",
         "awards",
         "honors",
+        "honors & awards",
+        "awards & achievements",
         "extra curricular activities",
+        "extra-curricular activities",
         "extracurricular activities",
+        "extracurriculars",
+        "extra curricular",
         "co-curricular activities",
+        "co-curricular",
         "activities",
         "leadership",
     ],
@@ -345,13 +369,48 @@ def parse_resume_text(filename: str, raw_text: str, pdf_links: List[str] | None 
             }
         )
 
-    # Parse projects with wrapped-bullet joining
+    # Parse projects with wrapped-bullet joining & guard against certifications/fragments leaking in
+    all_section_aliases = {alias for aliases in SECTION_HEADERS.values() for alias in aliases}
+    cert_hint_re = re.compile(
+        r"\b(certif(?:ied|ication|icate)|coursera|udemy|nptel|infosys springboard|datacamp|edx)\b",
+        re.IGNORECASE,
+    )
+    extra_certifications: List[str] = []
     projects = []
     if sections["projects"]:
         merged_proj = _join_wrapped_bullets(sections["projects"])
         current_proj = None
         for is_bullet, line in merged_proj:
-            if not is_bullet and len(line) < 110:
+            cleaned_cmp = re.sub(r"[:\-_|]+", "", line).strip().lower()
+            if cleaned_cmp in all_section_aliases:
+                continue
+            looks_like_fragment = (
+                line[0].islower()
+                or line.startswith("(")
+                or (len(line.split()) <= 2 and line.endswith("."))
+            )
+            if is_bullet or (looks_like_fragment and current_proj):
+                target_proj = current_proj
+                if target_proj:
+                    if not is_bullet and target_proj["highlights"]:
+                        target_proj["highlights"][-1] = f"{target_proj['highlights'][-1]} {line}".strip()
+                    else:
+                        target_proj["highlights"].append(line)
+                    if target_proj["highlights"] and not target_proj["description"]:
+                        target_proj["description"] = target_proj["highlights"][0]
+                    elif target_proj["highlights"]:
+                        target_proj["description"] = target_proj["highlights"][0]
+                    extra_tech, _ = extract_skills_from_text(line)
+                    for t in extra_tech:
+                        if t not in target_proj["tech_stack"]:
+                            target_proj["tech_stack"].append(t)
+            elif not is_bullet and len(line) < 120 and not looks_like_fragment:
+                if cert_hint_re.search(line) and not current_proj:
+                    extra_certifications.append(line.lstrip("-•*▪ ").strip())
+                    continue
+                if current_proj and cert_hint_re.search(line):
+                    extra_certifications.append(line.lstrip("-•*▪ ").strip())
+                    continue
                 if current_proj:
                     projects.append(current_proj)
                 proj_tech, _ = extract_skills_from_text(line)
@@ -362,16 +421,13 @@ def parse_resume_text(filename: str, raw_text: str, pdf_links: List[str] | None 
                     "url": "",
                     "highlights": [],
                 }
-            elif current_proj:
-                current_proj["highlights"].append(line)
-                if not current_proj["description"]:
-                    current_proj["description"] = line
-                extra_tech, _ = extract_skills_from_text(line)
-                for t in extra_tech:
-                    if t not in current_proj["tech_stack"]:
-                        current_proj["tech_stack"].append(t)
         if current_proj:
             projects.append(current_proj)
+
+    projects = [
+        p for p in projects
+        if p["highlights"] or (len(p["title"].split()) >= 2 and not p["title"].endswith("."))
+    ]
 
     # Parse experiences with wrapped-bullet joining
     experiences = []
@@ -400,7 +456,16 @@ def parse_resume_text(filename: str, raw_text: str, pdf_links: List[str] | None 
         if current_exp:
             experiences.append(current_exp)
 
-    certifications = [l.lstrip("-•*▪ ").strip() for l in sections["certifications"] if l.strip()][:10]
+    raw_cert_lines = _join_wrapped_bullets(sections["certifications"]) if sections["certifications"] else []
+    certifications = [
+        line.lstrip("-•*▪ ").strip()
+        for _, line in raw_cert_lines
+        if line.strip() and re.sub(r"[:\-_|]+", "", line).strip().lower() not in all_section_aliases
+    ]
+    for ec in extra_certifications:
+        if ec and ec not in certifications:
+            certifications.append(ec)
+    certifications = certifications[:12]
 
     # Achievements / Extra-Curriculars (keep headings clean)
     achievements = []

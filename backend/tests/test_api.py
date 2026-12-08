@@ -443,3 +443,92 @@ def test_resume_auto_link_hydration_and_cross_module_sync(client: TestClient):
     assert prof_after["portfolio_url"] == ""
     res_after_int = client.get("/api/v1/resumes", headers=headers).json()
     assert res_after_int[0]["content_json"]["contact"]["github"] == "https://github.com/aarav-new"
+
+
+def test_heal_mixed_projects_and_separate_certifications(client: TestClient):
+    token = _register_and_token(client, "cleanresume@test.edu", "Meera Joshi")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Save clean profile with distinct projects, certifications, and achievements
+    client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "phone": "+91-9000011111",
+            "location": "Indore, India",
+            "skills": [
+                {"name": "Python", "proficiency": "Advanced", "verified": True},
+                {"name": "Pandas", "proficiency": "Intermediate", "verified": True},
+                {"name": "SQL", "proficiency": "Intermediate", "verified": True},
+            ],
+            "projects": [
+                {
+                    "title": "Hybrid Trading System",
+                    "description": "Developed an ML quantitative trading system for automated trade signal generation.",
+                    "tech_stack": ["Python", "Pandas"],
+                    "highlights": [
+                        "Developed an ML quantitative trading system for automated trade signal generation."
+                    ],
+                }
+            ],
+            "certifications": [
+                "DSA Certification in C/C++ — CodeBetter Institute.",
+                "Certified in Introduction to Data Science — Infosys SpringBoard.",
+            ],
+            "achievements": ["Sports Captain"],
+        },
+    )
+
+    gen = client.post("/api/v1/resumes/generate", headers=headers, json={"template": "latex-classic"})
+    assert gen.status_code == 201
+    resume_id = gen.json()["id"]
+
+    # Simulate legacy resume snapshot where projects mixed fragments and certifications
+    corrupted_content = dict(gen.json()["content_json"])
+    corrupted_content["projects"] = [
+        {"id": 99, "title": "generation.", "description": "", "tech_stack": ["Pandas"], "url": "", "highlights": []},
+        {"id": 100, "title": "Certifications", "description": "", "tech_stack": [], "url": "", "highlights": []},
+        {
+            "id": 101,
+            "title": "DSA Certification in C/C++ — CodeBetter Institute.",
+            "description": "",
+            "tech_stack": ["C++"],
+            "url": "",
+            "highlights": [],
+        },
+        {"id": 102, "title": "Sports Captain", "description": "", "tech_stack": [], "url": "", "highlights": []},
+        corrupted_content["projects"][0],
+    ]
+    corrupted_content["certifications"] = []
+    corrupted_content["achievements"] = []
+
+    put_bad = client.put(
+        f"/api/v1/resumes/{resume_id}",
+        headers=headers,
+        json={"title": gen.json()["title"], "template": "latex-classic", "content_json": corrupted_content},
+    )
+    assert put_bad.status_code == 200
+
+    # Reading resumes, LaTeX, PDF, and DOCX automatically heals and separates sections
+    healed_resume = client.get("/api/v1/resumes", headers=headers).json()[0]
+    proj_titles = [p["title"] for p in healed_resume["content_json"]["projects"]]
+    assert proj_titles == ["Hybrid Trading System"]
+    assert healed_resume["content_json"]["certifications"] == [
+        "DSA Certification in C/C++ — CodeBetter Institute.",
+        "Certified in Introduction to Data Science — Infosys SpringBoard.",
+    ]
+    assert healed_resume["content_json"]["achievements"] == ["Sports Captain"]
+
+    tex = client.get(f"/api/v1/resumes/{resume_id}/latex", headers=headers).json()["latex"]
+    assert r"\section{Certifications}" in tex
+    assert r"\section{Achievements \& Activities}" in tex
+    assert r"\resumeItem{DSA Certification in C/C++ — CodeBetter Institute.}" in tex
+    assert r"\textbf{DSA Certification" not in tex
+
+    pdf_res = client.get(f"/api/v1/resumes/{resume_id}/export?format=pdf", headers=headers)
+    assert pdf_res.status_code == 200
+    assert pdf_res.content.startswith(b"%PDF")
+
+    docx_res = client.get(f"/api/v1/resumes/{resume_id}/export?format=docx", headers=headers)
+    assert docx_res.status_code == 200
+    assert len(docx_res.content) > 1000

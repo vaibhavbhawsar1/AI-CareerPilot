@@ -52,6 +52,11 @@ def get_profile(
 ):
     profile = _get_or_create_profile(db, current_user)
     prev_contact = profile_contact_snapshot(profile)
+    prev_sections = {
+        "certifications": list(profile.certifications or []),
+        "achievements": list(profile.achievements or []),
+        "project_titles": [p.title for p in (profile.projects or [])],
+    }
     return serialize_profile(profile)
 
 
@@ -63,6 +68,11 @@ def update_profile(
 ):
     profile = _get_or_create_profile(db, current_user)
     prev_contact = profile_contact_snapshot(profile)
+    prev_sections = {
+        "certifications": list(profile.certifications or []),
+        "achievements": list(profile.achievements or []),
+        "project_titles": [p.title for p in (profile.projects or [])],
+    }
 
     simple_fields = [
         "full_name",
@@ -187,8 +197,8 @@ def update_profile(
     # Invalidate cached job match scores so recommendations stay accurate after profile edits
     db.query(JobMatch).filter(JobMatch.profile_id == profile.id).delete()
     db.flush()
-    db.expire(profile, ["integrations"])
-    sync_saved_resumes_contact(db, profile, prev_contact)
+    db.expire(profile, ["integrations", "projects"])
+    sync_saved_resumes_contact(db, profile, prev_contact, prev_sections)
     log_activity(db, profile.id, "Profile Updated", "Updated candidate profile & verified details")
     db.commit()
     db.refresh(profile)
@@ -222,6 +232,11 @@ async def upload_and_parse_resume(
     parsed = parse_resume_text(filename, raw_text, pdf_links=doc_links)
     profile = _get_or_create_profile(db, current_user)
     prev_contact = profile_contact_snapshot(profile)
+    prev_sections = {
+        "certifications": list(profile.certifications or []),
+        "achievements": list(profile.achievements or []),
+        "project_titles": [p.title for p in (profile.projects or [])],
+    }
     profile.resume_filename = filename
     profile.parsed_resume_raw = raw_text[:8000]
     log_activity(db, profile.id, "Resume Parsed", f"Extracted structured data from {filename} for review")

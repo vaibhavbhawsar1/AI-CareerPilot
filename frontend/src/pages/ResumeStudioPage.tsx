@@ -128,7 +128,11 @@ export const ResumeStudioPage: React.FC = () => {
         body: JSON.stringify({
           title: activeResume.title,
           template,
-          content_json: activeResume.content_json,
+          content_json: {
+            ...activeResume.content_json,
+            certifications: (activeResume.content_json.certifications || []).map((s) => s.trim()).filter(Boolean),
+            achievements: (activeResume.content_json.achievements || []).map((s) => s.trim()).filter(Boolean),
+          },
         }),
       });
       setActiveResume(updated);
@@ -339,6 +343,48 @@ export const ResumeStudioPage: React.FC = () => {
                       content_json: {
                         ...activeResume.content_json,
                         skills: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                      },
+                    })
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">
+                  Certifications (one per line)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="DSA Certification in C/C++ — CodeBetter Institute"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs"
+                  value={(activeResume.content_json.certifications || []).join('\n')}
+                  onChange={(e) =>
+                    setActiveResume({
+                      ...activeResume,
+                      content_json: {
+                        ...activeResume.content_json,
+                        certifications: e.target.value.split('\n'),
+                      },
+                    })
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">
+                  Achievements & Activities (one per line)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Sports Captain"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs"
+                  value={(activeResume.content_json.achievements || []).join('\n')}
+                  onChange={(e) =>
+                    setActiveResume({
+                      ...activeResume,
+                      content_json: {
+                        ...activeResume.content_json,
+                        achievements: e.target.value.split('\n'),
                       },
                     })
                   }
@@ -615,7 +661,7 @@ export const ResumeStudioPage: React.FC = () => {
                   <div className={isLatexLayout ? 'text-center pb-2' : 'border-b pb-3'}>
                     <h3
                       className={`text-2xl font-bold tracking-tight ${
-                        isLatexLayout ? 'uppercase text-slate-950' : 'text-brand-700'
+                        isLatexLayout ? 'uppercase text-slate-950' : 'text-obsidian-950'
                       }`}
                     >
                       {activeResume.content_json.contact.full_name}
@@ -697,7 +743,7 @@ export const ResumeStudioPage: React.FC = () => {
                       className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
                         isLatexLayout
                           ? 'text-slate-950 border-b border-slate-800'
-                          : 'text-brand-700 border-b border-brand-200'
+                          : 'text-obsidian-950 border-b border-oak-300'
                       }`}
                     >
                       Professional Summary
@@ -714,7 +760,7 @@ export const ResumeStudioPage: React.FC = () => {
                         className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
                           isLatexLayout
                             ? 'text-slate-950 border-b border-slate-800'
-                            : 'text-brand-700 border-b border-brand-200'
+                            : 'text-obsidian-950 border-b border-oak-300'
                         }`}
                       >
                         Education
@@ -744,7 +790,7 @@ export const ResumeStudioPage: React.FC = () => {
                       className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
                         isLatexLayout
                           ? 'text-slate-950 border-b border-slate-800'
-                          : 'text-brand-700 border-b border-brand-200'
+                          : 'text-obsidian-950 border-b border-oak-300'
                       }`}
                     >
                       Technical Skills
@@ -772,7 +818,7 @@ export const ResumeStudioPage: React.FC = () => {
                         className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
                           isLatexLayout
                             ? 'text-slate-950 border-b border-slate-800'
-                            : 'text-brand-700 border-b border-brand-200'
+                            : 'text-obsidian-950 border-b border-oak-300'
                         }`}
                       >
                         Experience
@@ -809,7 +855,7 @@ export const ResumeStudioPage: React.FC = () => {
                         className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
                           isLatexLayout
                             ? 'text-slate-950 border-b border-slate-800'
-                            : 'text-brand-700 border-b border-brand-200'
+                            : 'text-obsidian-950 border-b border-oak-300'
                         }`}
                       >
                         Projects
@@ -839,26 +885,50 @@ export const ResumeStudioPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Certifications & Achievements */}
-                  {((activeResume.content_json.certifications || []).length > 0 ||
-                    (activeResume.content_json.achievements || []).length > 0) && (
+                  {/* Certifications */}
+                  {(activeResume.content_json.certifications || []).filter((c) => c.trim()).length > 0 && (
                     <div>
                       <h4
                         className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
                           isLatexLayout
                             ? 'text-slate-950 border-b border-slate-800'
-                            : 'text-brand-700 border-b border-brand-200'
+                            : 'text-obsidian-950 border-b border-oak-300'
                         }`}
                       >
-                        Certifications & Achievements
+                        Certifications
                       </h4>
-                      <ul className="list-disc pl-4 text-[11.5px] space-y-0.5 text-slate-700">
-                        {[
-                          ...(activeResume.content_json.certifications || []),
-                          ...(activeResume.content_json.achievements || []),
-                        ].map((item, idx) => (
-                          <li key={idx}>{item}</li>
-                        ))}
+                      <ul className="list-disc pl-4 text-[11.5px] font-normal space-y-0.5 text-slate-700">
+                        {(activeResume.content_json.certifications || [])
+                          .filter((c) => c.trim())
+                          .map((cert, idx) => (
+                            <li key={idx} className="font-normal text-slate-700">
+                              {cert}
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Achievements & Activities */}
+                  {(activeResume.content_json.achievements || []).filter((a) => a.trim()).length > 0 && (
+                    <div>
+                      <h4
+                        className={`text-[11px] font-bold uppercase tracking-wider pb-0.5 mb-1.5 ${
+                          isLatexLayout
+                            ? 'text-slate-950 border-b border-slate-800'
+                            : 'text-obsidian-950 border-b border-oak-300'
+                        }`}
+                      >
+                        Achievements & Activities
+                      </h4>
+                      <ul className="list-disc pl-4 text-[11.5px] font-normal space-y-0.5 text-slate-700">
+                        {(activeResume.content_json.achievements || [])
+                          .filter((a) => a.trim())
+                          .map((item, idx) => (
+                            <li key={idx} className="font-normal text-slate-700">
+                              {item}
+                            </li>
+                          ))}
                       </ul>
                     </div>
                   )}
