@@ -60,39 +60,39 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-brand-900 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 bg-white rounded-3xl overflow-hidden shadow-2xl">
+    <div className="min-h-screen bg-gradient-to-br from-obsidian-950 via-obsidian-900 to-oak-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 bg-cream-50 rounded-3xl overflow-hidden shadow-2xl border border-oak-400/20">
         {/* Left panel */}
-        <div className="bg-slate-900 text-white p-8 flex flex-col justify-between">
+        <div className="bg-obsidian-900 text-cream-50 p-8 flex flex-col justify-between border-r border-obsidian-700">
           <div>
-            <Link to="/" className="inline-flex items-center gap-2 font-bold text-lg text-white mb-8">
-              <Compass className="h-6 w-6 text-brand-500" />
+            <Link to="/" className="inline-flex items-center gap-2 font-bold text-lg text-cream-50 mb-8">
+              <Compass className="h-6 w-6 text-oak-400" />
               <span>AI CareerPilot</span>
             </Link>
-            <h2 className="text-2xl font-bold leading-snug mb-3">
+            <h2 className="text-2xl font-bold leading-snug mb-3 text-cream-50">
               Discover roles that fit your B.Tech profile—and tailor your resume honestly.
             </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Upload your PDF or DOCX resume once, verify extracted skills, inspect AI compatibility
+            <p className="text-sm text-cream-200/80 leading-relaxed">
+              Upload your PDF or DOCX resume once, verify extracted skills, inspect compatibility
               scores, and track every application in one place.
             </p>
           </div>
 
-          <div className="mt-8 rounded-2xl bg-slate-800/80 border border-slate-700 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-2">
-              <ShieldCheck className="h-4 w-4" />
+          <div className="mt-8 rounded-2xl bg-obsidian-800 border border-oak-400/25 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold text-oak-300 uppercase tracking-wider mb-2">
+              <ShieldCheck className="h-4 w-4 text-oak-400" />
               Live End-to-End Workspace
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-cream-200/80 leading-relaxed">
               Create your account, upload your PDF/DOCX resume for instant NLP extraction, sync real
-              live jobs from public job boards, and build tailored resumes grounded strictly in your verified skills.
+              live jobs from public job boards, and export job-ready LaTeX resumes grounded strictly in verified skills.
             </p>
           </div>
         </div>
 
         {/* Right sliding/tabbed form */}
-        <div className="p-8 flex flex-col justify-center">
-          <div className="flex rounded-xl bg-slate-100 p-1 mb-6">
+        <div className="p-8 flex flex-col justify-center bg-cream-50">
+          <div className="flex rounded-xl bg-cream-200/70 p-1 mb-6">
             <button
               type="button"
               onClick={() => {
@@ -100,7 +100,7 @@ export const AuthPage: React.FC = () => {
                 setError('');
               }}
               className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
-                mode === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                mode === 'login' ? 'bg-obsidian-900 text-oak-200 shadow-sm' : 'text-obsidian-700'
               }`}
             >
               Log In
@@ -112,20 +112,20 @@ export const AuthPage: React.FC = () => {
                 setError('');
               }}
               className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
-                mode === 'register' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                mode === 'register' ? 'bg-obsidian-900 text-oak-200 shadow-sm' : 'text-obsidian-700'
               }`}
             >
               Create Account
             </button>
           </div>
 
-          <h3 className="text-xl font-bold text-slate-900 mb-1">
+          <h3 className="text-xl font-bold text-obsidian-900 mb-1">
             {mode === 'login' && 'Welcome back'}
             {mode === 'register' && 'Create your student profile'}
             {mode === 'forgot' && 'Reset your password'}
           </h3>
-          <p className="text-sm text-slate-500 mb-5">
-            {mode === 'login' && 'Sign in to access your AI career dashboard.'}
+          <p className="text-sm text-obsidian-600 mb-5">
+            {mode === 'login' && 'Sign in to access your career dashboard.'}
             {mode === 'register' && 'Start matching with internships & fresher roles.'}
             {mode === 'forgot' && 'Enter your email and choose a new password.'}
           </p>
@@ -136,7 +136,7 @@ export const AuthPage: React.FC = () => {
             </div>
           )}
           {info && (
-            <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm px-3.5 py-2.5">
+            <div className="mb-4 rounded-xl bg-oak-100 border border-oak-300 text-oak-900 text-sm px-3.5 py-2.5">
               {info}
             </div>
           )}
@@ -144,15 +144,15 @@ export const AuthPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">Full Name</label>
                 <div className="relative">
-                  <User className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                  <User className="h-4 w-4 text-oak-500 absolute left-3 top-3" />
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g., Priya Nair"
-                    className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
+                    className="w-full rounded-xl border border-cream-300 bg-white pl-9 pr-3 py-2.5 text-sm focus:border-oak-500 focus:outline-none"
                     required
                   />
                 </div>
@@ -160,15 +160,15 @@ export const AuthPage: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+              <label className="block text-xs font-semibold text-obsidian-700 mb-1">Email Address</label>
               <div className="relative">
-                <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                <Mail className="h-4 w-4 text-oak-500 absolute left-3 top-3" />
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="student@university.edu"
-                  className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
+                  className="w-full rounded-xl border border-cream-300 bg-white pl-9 pr-3 py-2.5 text-sm focus:border-oak-500 focus:outline-none"
                   required
                 />
               </div>
@@ -176,30 +176,30 @@ export const AuthPage: React.FC = () => {
 
             {mode !== 'forgot' ? (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">Password</label>
                 <div className="relative">
-                  <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                  <Lock className="h-4 w-4 text-oak-500 absolute left-3 top-3" />
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimum 6 characters"
-                    className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
+                    className="w-full rounded-xl border border-cream-300 bg-white pl-9 pr-3 py-2.5 text-sm focus:border-oak-500 focus:outline-none"
                     required
                   />
                 </div>
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">New Password</label>
                 <div className="relative">
-                  <KeyRound className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                  <KeyRound className="h-4 w-4 text-oak-500 absolute left-3 top-3" />
                   <input
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Minimum 6 characters"
-                    className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
+                    className="w-full rounded-xl border border-cream-300 bg-white pl-9 pr-3 py-2.5 text-sm focus:border-oak-500 focus:outline-none"
                     required
                   />
                 </div>
@@ -209,7 +209,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 text-sm shadow-sm transition-colors disabled:opacity-60"
+              className="w-full rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 font-semibold py-2.5 text-sm shadow-sm border border-oak-400/25 transition-colors disabled:opacity-60"
             >
               {loading
                 ? 'Please wait...'
@@ -229,7 +229,7 @@ export const AuthPage: React.FC = () => {
                   setMode('forgot');
                   setError('');
                 }}
-                className="text-xs font-medium text-brand-600 hover:underline"
+                className="text-xs font-medium text-oak-700 hover:underline"
               >
                 Forgot password?
               </button>
@@ -237,7 +237,7 @@ export const AuthPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMode('login')}
-                className="text-xs font-medium text-slate-600 hover:underline"
+                className="text-xs font-medium text-obsidian-700 hover:underline"
               >
                 Back to Log In
               </button>

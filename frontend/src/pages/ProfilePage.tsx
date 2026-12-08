@@ -71,6 +71,8 @@ export const ProfilePage: React.FC = () => {
   const [newSkill, setNewSkill] = useState('');
   const [newCert, setNewCert] = useState('');
   const [newAchievement, setNewAchievement] = useState('');
+  const [newLinkLabel, setNewLinkLabel] = useState('');
+  const [newLinkUrl, setNewLinkUrl] = useState('');
   const [newRole, setNewRole] = useState('');
   const [newLocation, setNewLocation] = useState('');
   const [message, setMessage] = useState('');
@@ -142,6 +144,13 @@ export const ProfilePage: React.FC = () => {
       location: parsedPreview.extracted_location || profile.location,
       headline: parsedPreview.extracted_headline || profile.headline,
       summary: parsedPreview.extracted_summary || profile.summary,
+      linkedin_url: parsedPreview.extracted_linkedin || profile.linkedin_url || '',
+      github_url: parsedPreview.extracted_github || profile.github_url || '',
+      portfolio_url: parsedPreview.extracted_portfolio || profile.portfolio_url || '',
+      other_links:
+        parsedPreview.extracted_other_links && parsedPreview.extracted_other_links.length > 0
+          ? parsedPreview.extracted_other_links
+          : profile.other_links || [],
       education: parsedPreview.education.length ? parsedPreview.education : profile.education,
       skills: mergedSkills,
       projects: parsedPreview.projects.length ? parsedPreview.projects : profile.projects,
@@ -172,53 +181,53 @@ export const ProfilePage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Candidate Profile & Resume Parser</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-bold text-obsidian-900">Candidate Profile & Resume Parser</h1>
+          <p className="text-sm text-obsidian-600">
             Upload a PDF/DOCX resume for automatic extraction, then verify and edit your details.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <div className="text-xs text-slate-500">Profile Completion</div>
-            <div className="text-sm font-bold text-brand-600">{livePercent}%</div>
+            <div className="text-xs text-obsidian-600">Profile Completion</div>
+            <div className="text-sm font-bold text-oak-700 tabular-nums">{livePercent}%</div>
           </div>
           <button
             onClick={handleSave}
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm"
+            className="inline-flex items-center gap-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 text-sm font-semibold px-4 py-2.5 border border-oak-400/25 shadow-sm"
           >
-            <Save className="h-4 w-4" />
+            <Save className="h-4 w-4 text-oak-400" />
             {saving ? 'Saving...' : 'Save Verified Profile'}
           </button>
         </div>
       </div>
 
       {/* Compact Profile Readiness Strip */}
-      <div className="bg-white rounded-xl border border-slate-200 px-4 py-3.5 space-y-3">
+      <div className="bg-cream-50 rounded-xl border border-cream-200 px-4 py-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wider text-oak-700">
               Profile Readiness
             </span>
-            <span className="text-xs font-bold text-slate-900 tabular-nums">
+            <span className="text-xs font-bold text-obsidian-900 tabular-nums">
               {completedCount}/{liveChecklist.length} verified ({livePercent}%)
             </span>
             {missingItems.length > 0 && (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-obsidian-600">
                 · {missingItems.length} remaining (+{100 - livePercent}%)
               </span>
             )}
           </div>
           <div className="flex items-center gap-3">
             {livePercent !== profile.completion_percent && (
-              <span className="text-[11px] font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded">
+              <span className="text-[11px] font-medium text-oak-800 bg-oak-100 border border-oak-300 px-2 py-0.5 rounded">
                 Unsaved changes
               </span>
             )}
             <button
               type="button"
               onClick={() => setShowCompleted(!showCompleted)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-900"
+              className="inline-flex items-center gap-1 text-xs font-medium text-obsidian-600 hover:text-obsidian-900"
             >
               {showCompleted ? 'Hide checklist' : 'View checklist'}
               {showCompleted ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -235,7 +244,7 @@ export const ProfilePage: React.FC = () => {
               onClick={() => setActiveTab(item.tab)}
               title={`${item.label}: ${item.completed ? 'Complete' : 'Missing (+10%)'}`}
               className={`h-1.5 rounded-sm transition-colors ${
-                item.completed ? 'bg-slate-900 hover:bg-brand-600' : 'bg-slate-200 hover:bg-slate-300'
+                item.completed ? 'bg-obsidian-900 hover:bg-oak-600' : 'bg-cream-200 hover:bg-oak-200'
               }`}
             />
           ))}
@@ -248,16 +257,16 @@ export const ProfilePage: React.FC = () => {
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.tab)}
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/80 hover:bg-slate-100 px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                className="text-left rounded-lg border border-oak-200 bg-oak-50 hover:bg-oak-100 px-3 py-2 flex items-center justify-between gap-2 transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5 truncate">
-                    <Circle className="h-3 w-3 text-slate-400 shrink-0" />
+                  <div className="text-xs font-semibold text-obsidian-900 flex items-center gap-1.5 truncate">
+                    <Circle className="h-3 w-3 text-oak-600 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate mt-0.5">{item.hint}</div>
+                  <div className="text-[11px] text-obsidian-600 truncate mt-0.5">{item.hint}</div>
                 </div>
-                <span className="text-[11px] font-semibold text-slate-700 shrink-0 inline-flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-oak-800 shrink-0 inline-flex items-center gap-1">
                   +{item.weight}% <ArrowRight className="h-3 w-3" />
                 </span>
               </button>
@@ -266,15 +275,15 @@ export const ProfilePage: React.FC = () => {
         )}
 
         {showCompleted && completedItems.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-cream-200">
             {completedItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.tab)}
-                className="inline-flex items-center gap-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 text-[11px] font-medium"
+                className="inline-flex items-center gap-1 rounded-md bg-oak-100 hover:bg-oak-200 text-obsidian-800 px-2 py-1 text-[11px] font-medium"
               >
-                <Check className="h-3 w-3 text-slate-700" />
+                <Check className="h-3 w-3 text-oak-700" />
                 {item.label}
               </button>
             ))}
@@ -283,12 +292,12 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {message && (
-        <div className="rounded-xl bg-slate-900 text-white px-4 py-2.5 text-xs font-medium flex items-center justify-between gap-3">
+        <div className="rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2.5 text-xs font-medium flex items-center justify-between gap-3 border border-oak-400/25">
           <div className="flex items-center gap-2">
-            <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+            <Check className="h-3.5 w-3.5 text-oak-400 shrink-0" />
             <span>{message}</span>
           </div>
-          <button type="button" onClick={() => setMessage('')} className="text-slate-400 hover:text-white">
+          <button type="button" onClick={() => setMessage('')} className="text-oak-300 hover:text-white">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -303,19 +312,19 @@ export const ProfilePage: React.FC = () => {
       )}
 
       {/* Resume Upload Card */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-cream-50 rounded-2xl border border-cream-200 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-            <FileUp className="h-4 w-4 text-brand-600" />
+          <h2 className="font-semibold text-obsidian-900 flex items-center gap-2">
+            <FileUp className="h-4 w-4 text-oak-600" />
             Upload Resume (PDF or DOCX)
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-obsidian-600 mt-1">
             Extracts education, CGPA, technical skills, projects, and contact info. Last file:{' '}
-            <span className="font-medium text-slate-700">{profile.resume_filename || 'None uploaded'}</span>
+            <span className="font-medium text-obsidian-900">{profile.resume_filename || 'None uploaded'}</span>
           </p>
         </div>
-        <label className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-4 py-2.5">
-          <FileUp className="h-4 w-4" />
+        <label className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 text-sm font-semibold px-4 py-2.5 border border-oak-400/25">
+          <FileUp className="h-4 w-4 text-oak-400" />
           {uploading ? 'Parsing...' : 'Upload & Parse Resume'}
           <input type="file" accept=".pdf,.docx,.txt" onChange={handleUploadResume} className="hidden" />
         </label>
@@ -323,22 +332,22 @@ export const ProfilePage: React.FC = () => {
 
       {/* Parsed Verification Panel */}
       {parsedPreview && (
-        <div className="bg-brand-50 border border-brand-200 rounded-2xl p-5 space-y-3">
+        <div className="bg-oak-100 border border-oak-300 rounded-2xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="font-bold text-slate-900 flex items-center gap-2">
-              <FileText className="h-4 w-4 text-brand-600" />
+            <div className="font-bold text-obsidian-900 flex items-center gap-2">
+              <FileText className="h-4 w-4 text-oak-700" />
               Verify Extracted Resume Data ({parsedPreview.filename})
             </div>
             <div className="flex gap-2">
               <button
                 onClick={() => setParsedPreview(null)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-obsidian-700 bg-white border border-cream-300"
               >
                 Dismiss
               </button>
               <button
                 onClick={applyParsedToProfile}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-oak-200 bg-obsidian-900 hover:bg-obsidian-800"
               >
                 Apply Extracted Fields
               </button>
@@ -381,15 +390,15 @@ export const ProfilePage: React.FC = () => {
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap gap-2 border-b border-cream-200 pb-2">
         {TABS.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
               activeTab === tab.key
-                ? 'bg-brand-600 text-white'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                ? 'bg-obsidian-900 text-oak-200'
+                : 'bg-cream-50 border border-cream-200 text-obsidian-700 hover:bg-oak-50'
             }`}
           >
             {tab.label}
@@ -398,7 +407,7 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* Tab Content */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6">
+      <div className="bg-cream-50 rounded-2xl border border-cream-200 p-6">
         {activeTab === 'personal' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -442,13 +451,110 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
             <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Professional Summary</label>
+              <label className="block text-xs font-semibold text-obsidian-700 mb-1">Professional Summary</label>
               <textarea
                 rows={3}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
                 value={profile.summary}
                 onChange={(e) => setProfile({ ...profile, summary: e.target.value })}
               />
+            </div>
+
+            <div className="md:col-span-2 border-t border-cream-200 pt-4 mt-1">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-oak-700 mb-3">
+                Resume Links (LinkedIn, GitHub, Portfolio & Coding Profiles)
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-obsidian-700 mb-1">LinkedIn URL</label>
+                  <input
+                    placeholder="https://linkedin.com/in/username"
+                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
+                    value={profile.linkedin_url || ''}
+                    onChange={(e) => setProfile({ ...profile, linkedin_url: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-obsidian-700 mb-1">GitHub URL</label>
+                  <input
+                    placeholder="https://github.com/username"
+                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
+                    value={profile.github_url || ''}
+                    onChange={(e) => setProfile({ ...profile, github_url: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-obsidian-700 mb-1">Portfolio / Website</label>
+                  <input
+                    placeholder="https://yourportfolio.dev"
+                    className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
+                    value={profile.portfolio_url || ''}
+                    onChange={(e) => setProfile({ ...profile, portfolio_url: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                <label className="block text-xs font-semibold text-obsidian-700">
+                  Additional Links (LeetCode, Kaggle, HackerRank, Medium, etc.)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    placeholder="Label (e.g., LeetCode)"
+                    className="sm:w-44 rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
+                    value={newLinkLabel}
+                    onChange={(e) => setNewLinkLabel(e.target.value)}
+                  />
+                  <input
+                    placeholder="https://leetcode.com/u/username"
+                    className="flex-1 rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
+                    value={newLinkUrl}
+                    onChange={(e) => setNewLinkUrl(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newLinkLabel.trim() || !newLinkUrl.trim()) return;
+                      setProfile({
+                        ...profile,
+                        other_links: [
+                          ...(profile.other_links || []),
+                          { label: newLinkLabel.trim(), url: newLinkUrl.trim() },
+                        ],
+                      });
+                      setNewLinkLabel('');
+                      setNewLinkUrl('');
+                    }}
+                    className="rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2 text-sm font-semibold shrink-0"
+                  >
+                    Add Link
+                  </button>
+                </div>
+                {(profile.other_links || []).length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {(profile.other_links || []).map((lnk, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-2 rounded-lg bg-oak-100 border border-oak-300 text-obsidian-900 px-3 py-1 text-xs font-medium"
+                      >
+                        <strong>{lnk.label}:</strong> {lnk.url}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProfile({
+                              ...profile,
+                              other_links: (profile.other_links || []).filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="text-oak-700 hover:text-rose-600 font-bold"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -579,7 +685,7 @@ export const ProfilePage: React.FC = () => {
                   });
                   setNewSkill('');
                 }}
-                className="rounded-xl bg-slate-900 text-white px-4 py-2 text-sm font-semibold"
+                className="rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2 text-sm font-semibold"
               >
                 Add Skill
               </button>
@@ -588,13 +694,13 @@ export const ProfilePage: React.FC = () => {
               {profile.skills.map((sk, idx) => (
                 <span
                   key={`${sk.name}-${idx}`}
-                  className="inline-flex items-center gap-2 rounded-full bg-brand-50 border border-brand-200 text-brand-800 px-3 py-1.5 text-xs font-semibold"
+                  className="inline-flex items-center gap-2 rounded-full bg-oak-100 border border-oak-300 text-obsidian-900 px-3 py-1.5 text-xs font-semibold"
                 >
                   {sk.name}
                   <button
                     type="button"
                     onClick={() => setProfile({ ...profile, skills: profile.skills.filter((_, i) => i !== idx) })}
-                    className="text-brand-500 hover:text-rose-600"
+                    className="text-oak-700 hover:text-rose-600"
                   >
                     ×
                   </button>

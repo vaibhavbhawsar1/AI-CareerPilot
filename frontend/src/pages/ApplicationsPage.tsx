@@ -12,10 +12,10 @@ const STAGES: Array<'Saved' | 'Applied' | 'Interview' | 'Rejected'> = [
 ];
 
 const STAGE_COLORS: Record<string, string> = {
-  Saved: 'bg-slate-100 text-slate-800 border-slate-200',
-  Applied: 'bg-brand-50 text-brand-800 border-brand-200',
-  Interview: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  Rejected: 'bg-rose-50 text-rose-800 border-rose-200',
+  Saved: 'bg-cream-50 text-obsidian-900 border-cream-300',
+  Applied: 'bg-oak-100 text-obsidian-900 border-oak-300',
+  Interview: 'bg-obsidian-900 text-oak-200 border-oak-400/40',
+  Rejected: 'bg-rose-50 text-rose-900 border-rose-200',
 };
 
 export const ApplicationsPage: React.FC = () => {
@@ -78,8 +78,8 @@ export const ApplicationsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Application Tracker</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-bold text-obsidian-900">Application Tracker</h1>
+        <p className="text-sm text-obsidian-600">
           Manage your saved and submitted applications, record dates and notes, and jump to official portals.
         </p>
       </div>
@@ -97,11 +97,11 @@ export const ApplicationsPage: React.FC = () => {
             key={stage}
             onClick={() => setFilterStage(filterStage === stage ? 'All' : stage)}
             className={`text-left rounded-2xl border p-5 transition-all ${
-              filterStage === stage ? 'ring-2 ring-brand-500 ' : ''
+              filterStage === stage ? 'ring-2 ring-oak-500 ' : ''
             }${STAGE_COLORS[stage]}`}
           >
             <div className="text-xs font-bold uppercase tracking-wider">{stage}</div>
-            <div className="text-3xl font-extrabold mt-1">{String(counts[stage] || 0).padStart(2, '0')}</div>
+            <div className="text-3xl font-extrabold mt-1 tabular-nums">{String(counts[stage] || 0).padStart(2, '0')}</div>
           </button>
         ))}
       </div>
@@ -109,29 +109,29 @@ export const ApplicationsPage: React.FC = () => {
       {/* Applications List */}
       <div className="space-y-4">
         {visible.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
+          <div className="bg-cream-50 rounded-2xl border border-cream-200 p-10 text-center text-obsidian-600">
             No applications in this stage yet. Save a job from{' '}
-            <Link to="/jobs" className="text-brand-600 font-semibold underline">
+            <Link to="/jobs" className="text-oak-700 font-semibold underline">
               Job Explorer
             </Link>
             .
           </div>
         ) : (
           visible.map((app) => (
-            <div key={app.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+            <div key={app.id} className="bg-cream-50 rounded-2xl border border-cream-200 p-5 space-y-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <Link to={`/jobs/${app.job_id}`} className="text-lg font-bold text-slate-900 hover:text-brand-600">
+                    <Link to={`/jobs/${app.job_id}`} className="text-lg font-bold text-obsidian-900 hover:text-oak-700">
                       {app.job_title}
                     </Link>
                     {app.match_score !== null && (
-                      <span className="text-xs font-semibold bg-brand-50 text-brand-700 px-2.5 py-0.5 rounded-full">
+                      <span className="text-xs font-semibold bg-obsidian-900 text-oak-200 px-2.5 py-0.5 rounded-full">
                         {app.match_score}% Match
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
+                  <div className="text-xs text-obsidian-600 mt-0.5">
                     {app.company} · {app.location} ({app.work_mode}) · {app.job_type}
                   </div>
                 </div>
@@ -141,16 +141,16 @@ export const ApplicationsPage: React.FC = () => {
                     href={app.original_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cream-300 bg-white px-3 py-2 text-xs font-semibold text-obsidian-800 hover:bg-oak-50"
                   >
                     Open Original Portal <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                   <button
                     onClick={() => handleUpdate(app)}
                     disabled={savingId === app.id}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white px-3.5 py-2 text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 px-3.5 py-2 text-xs font-semibold"
                   >
-                    <Save className="h-3.5 w-3.5" />
+                    <Save className="h-3.5 w-3.5 text-oak-400" />
                     {savingId === app.id ? 'Saving...' : 'Save Changes'}
                   </button>
                   <button
@@ -165,7 +165,7 @@ export const ApplicationsPage: React.FC = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Stage</label>
+                  <label className="block text-[11px] font-semibold text-obsidian-600 mb-1">Stage</label>
                   <select
                     value={app.status}
                     onChange={(e) =>
@@ -175,7 +175,7 @@ export const ApplicationsPage: React.FC = () => {
                         ),
                       )
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                    className="w-full rounded-xl border border-cream-300 px-3 py-2 text-sm bg-white"
                   >
                     {STAGES.map((st) => (
                       <option key={st} value={st}>
@@ -186,7 +186,7 @@ export const ApplicationsPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Application Date</label>
+                  <label className="block text-[11px] font-semibold text-obsidian-600 mb-1">Application Date</label>
                   <input
                     type="date"
                     value={app.applied_date}
@@ -195,12 +195,12 @@ export const ApplicationsPage: React.FC = () => {
                         prev.map((x) => (x.id === app.id ? { ...x, applied_date: e.target.value } : x)),
                       )
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-cream-300 px-3 py-2 text-sm bg-white"
                   />
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">Notes</label>
+                  <label className="block text-[11px] font-semibold text-obsidian-600 mb-1">Notes</label>
                   <input
                     placeholder="Interview prep notes, referral contact, follow-up date..."
                     value={app.notes}
@@ -209,7 +209,7 @@ export const ApplicationsPage: React.FC = () => {
                         prev.map((x) => (x.id === app.id ? { ...x, notes: e.target.value } : x)),
                       )
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-cream-300 px-3 py-2 text-sm bg-white"
                   />
                 </div>
               </div>

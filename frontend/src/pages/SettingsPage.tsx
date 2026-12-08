@@ -36,8 +36,8 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Settings & Authorized Integrations</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-bold text-obsidian-900">Settings & Authorized Integrations</h1>
+        <p className="text-sm text-obsidian-600">
           Manage authorized external developer profiles. No external data is imported or shared without your explicit toggle.
         </p>
       </div>
@@ -48,18 +48,18 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
       {message && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 text-sm flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4" />
+        <div className="rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2.5 text-sm flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 text-oak-400" />
           {message}
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+      <div className="bg-cream-50 rounded-2xl border border-cream-200 p-6 space-y-5">
         {items.map((item, idx) => (
-          <div key={item.provider} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 last:border-0 last:pb-0">
+          <div key={item.provider} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-cream-200 pb-4 last:border-0 last:pb-0">
             <div className="flex-1">
-              <div className="flex items-center gap-2 font-bold text-slate-900 capitalize">
-                <Link2 className="h-4 w-4 text-brand-600" />
+              <div className="flex items-center gap-2 font-bold text-obsidian-900 capitalize">
+                <Link2 className="h-4 w-4 text-oak-600" />
                 {item.provider}
               </div>
               <input
@@ -70,11 +70,11 @@ export const SettingsPage: React.FC = () => {
                   next[idx] = { ...item, handle_or_url: e.target.value };
                   setItems(next);
                 }}
-                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                className="mt-2 w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
               />
             </div>
 
-            <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-medium text-slate-700 shrink-0">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-medium text-obsidian-800 shrink-0">
               <input
                 type="checkbox"
                 checked={item.authorized}
@@ -83,7 +83,7 @@ export const SettingsPage: React.FC = () => {
                   next[idx] = { ...item, authorized: e.target.checked };
                   setItems(next);
                 }}
-                className="h-4 w-4 rounded text-brand-600"
+                className="h-4 w-4 rounded accent-obsidian-900"
               />
               Authorized
             </label>
@@ -91,16 +91,16 @@ export const SettingsPage: React.FC = () => {
         ))}
 
         <div className="pt-2 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Shield className="h-4 w-4 text-emerald-600" />
+          <div className="flex items-center gap-2 text-xs text-obsidian-600">
+            <Shield className="h-4 w-4 text-oak-600" />
             Private resumes and applications are strictly isolated per user account.
           </div>
           <button
             onClick={handleSave}
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-4 py-2.5"
+            className="inline-flex items-center gap-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 text-sm font-semibold px-4 py-2.5 border border-oak-400/25"
           >
-            <Save className="h-4 w-4" />
+            <Save className="h-4 w-4 text-oak-400" />
             {saving ? 'Saving...' : 'Save Connections'}
           </button>
         </div>

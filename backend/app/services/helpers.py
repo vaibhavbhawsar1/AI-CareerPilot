@@ -27,6 +27,12 @@ def profile_to_dict(profile: CandidateProfile) -> Dict[str, Any]:
         for integ in (profile.integrations or [])
         if integ.authorized and (integ.handle_or_url or "").strip()
     }
+    links = {
+        "linkedin": (profile.linkedin_url or "").strip() or authorized_links.get("linkedin", ""),
+        "github": (profile.github_url or "").strip() or authorized_links.get("github", ""),
+        "portfolio": (profile.portfolio_url or "").strip() or authorized_links.get("portfolio", ""),
+        "other_links": profile.other_links or [],
+    }
     return {
         "full_name": profile.full_name,
         "email": profile.email,
@@ -34,7 +40,7 @@ def profile_to_dict(profile: CandidateProfile) -> Dict[str, Any]:
         "location": profile.location,
         "headline": profile.headline,
         "summary": profile.summary,
-        "links": authorized_links,
+        "links": links,
         "preferred_roles": profile.preferred_roles or [],
         "preferred_locations": profile.preferred_locations or [],
         "work_mode_preference": profile.work_mode_preference or "Any",
@@ -129,6 +135,10 @@ def serialize_profile(profile: CandidateProfile) -> ProfileResponse:
         location=profile.location or "",
         headline=profile.headline or "",
         summary=profile.summary or "",
+        linkedin_url=profile.linkedin_url or "",
+        github_url=profile.github_url or "",
+        portfolio_url=profile.portfolio_url or "",
+        other_links=profile.other_links or [],
         preferred_roles=profile.preferred_roles or [],
         preferred_locations=profile.preferred_locations or [],
         work_mode_preference=profile.work_mode_preference or "Any",
@@ -233,7 +243,12 @@ def compute_and_store_match(db: Session, profile: CandidateProfile, job: Job) ->
     return match_obj
 
 
-def serialize_job(job: Job, match_obj: JobMatch | None = None, app_status: str | None = None) -> JobOut:
+def serialize_job(
+    job: Job,
+    match_obj: JobMatch | None = None,
+    app_status: str | None = None,
+    app_id: int | None = None,
+) -> JobOut:
     req = job.requirements
     req_out = (
         JobRequirementsOut(
@@ -279,4 +294,5 @@ def serialize_job(job: Job, match_obj: JobMatch | None = None, app_status: str |
         match=match_out,
         is_saved=app_status is not None,
         application_status=app_status,
+        application_id=app_id,
     )

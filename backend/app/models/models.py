@@ -45,6 +45,10 @@ class CandidateProfile(Base):
     location = Column(String(255), default="")
     headline = Column(String(255), default="")
     summary = Column(Text, default="")
+    linkedin_url = Column(String(500), default="")
+    github_url = Column(String(500), default="")
+    portfolio_url = Column(String(500), default="")
+    other_links = Column(JSON, default=list)
     preferred_roles = Column(JSON, default=list)
     preferred_locations = Column(JSON, default=list)
     work_mode_preference = Column(String(50), default="Any")  # Remote, Hybrid, Onsite, Any

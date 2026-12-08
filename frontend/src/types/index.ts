@@ -44,6 +44,11 @@ export interface CompletionChecklistItem {
   completed: boolean;
 }
 
+export interface ProfileLinkItem {
+  label: string;
+  url: string;
+}
+
 export interface CandidateProfile {
   id: number;
   user_id: number;
@@ -53,6 +58,10 @@ export interface CandidateProfile {
   location: string;
   headline: string;
   summary: string;
+  linkedin_url?: string;
+  github_url?: string;
+  portfolio_url?: string;
+  other_links?: ProfileLinkItem[];
   preferred_roles: string[];
   preferred_locations: string[];
   work_mode_preference: string;
@@ -75,6 +84,10 @@ export interface ParsedResumePreview {
   extracted_location: string;
   extracted_headline: string;
   extracted_summary: string;
+  extracted_linkedin?: string;
+  extracted_github?: string;
+  extracted_portfolio?: string;
+  extracted_other_links?: ProfileLinkItem[];
   education: EducationItem[];
   skills: string[];
   projects: ProjectItem[];
@@ -123,6 +136,7 @@ export interface Job {
   match: JobMatch | null;
   is_saved: boolean;
   application_status: string | null;
+  application_id?: number | null;
 }
 
 export interface ResumeContent {
@@ -135,6 +149,7 @@ export interface ResumeContent {
     github?: string;
     linkedin?: string;
     portfolio?: string;
+    other_links?: ProfileLinkItem[];
   };
   summary: string;
   skills: string[];

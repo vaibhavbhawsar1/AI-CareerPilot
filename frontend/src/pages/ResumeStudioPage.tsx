@@ -1,6 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, Code2, Copy, Download, Eye, FileCheck2, FileText, Save, ShieldCheck } from 'lucide-react';
+import {
+  Check,
+  Code2,
+  Copy,
+  Download,
+  Eye,
+  FileCheck2,
+  FileText,
+  Github,
+  Globe,
+  Link2,
+  Linkedin,
+  Mail,
+  Plus,
+  Save,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { apiRequest, downloadResumeFile } from '../api/client';
 import { Job, ResumeRecord } from '../types';
 
@@ -20,6 +37,16 @@ export const ResumeStudioPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [newOtherLabel, setNewOtherLabel] = useState('');
+  const [newOtherUrl, setNewOtherUrl] = useState('');
+
+  const toHref = (raw: string) => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return '#';
+    return trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('mailto:')
+      ? trimmed
+      : `https://${trimmed}`;
+  };
 
   const loadLatex = async (resumeId: number) => {
     try {
@@ -136,23 +163,23 @@ export const ResumeStudioPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Resume Studio</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-bold text-obsidian-900">Resume Studio</h1>
+          <p className="text-sm text-obsidian-600">
             Generate job-ready LaTeX resumes grounded strictly in verified profile facts. Export PDF, Overleaf .TEX, or DOCX.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2 text-xs font-semibold">
-          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+        <div className="inline-flex items-center gap-2 rounded-xl bg-oak-100 border border-oak-300 text-oak-900 px-3.5 py-2 text-xs font-semibold">
+          <ShieldCheck className="h-4 w-4 text-oak-700" />
           Zero-Hallucination Guard: Never invents skills or experience
         </div>
       </div>
 
       {/* Generator Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+      <div className="bg-cream-50 rounded-2xl border border-cream-200 p-4 flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
         <select
           value={selectedJobId}
           onChange={(e) => setSelectedJobId(e.target.value)}
-          className="flex-1 min-w-0 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white truncate"
+          className="flex-1 min-w-0 w-full rounded-xl border border-cream-300 px-3 py-2.5 text-sm bg-white truncate"
         >
           <option value="">General Tailored Resume</option>
           {jobs.map((j) => (
@@ -164,7 +191,7 @@ export const ResumeStudioPage: React.FC = () => {
         <select
           value={template}
           onChange={(e) => setTemplate(e.target.value)}
-          className="shrink-0 rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"
+          className="shrink-0 rounded-xl border border-cream-300 px-3 py-2.5 text-sm bg-white"
         >
           <option value="latex-classic">Template: LaTeX Job-Ready (Jake's Style)</option>
           <option value="modern-clean">Template: Modern Clean</option>
@@ -175,9 +202,9 @@ export const ResumeStudioPage: React.FC = () => {
           type="button"
           onClick={handleGenerate}
           disabled={generating}
-          className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-5 py-2.5 disabled:opacity-60"
+          className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 text-sm font-semibold px-5 py-2.5 border border-oak-400/25 disabled:opacity-60"
         >
-          <FileText className="h-4 w-4 shrink-0" />
+          <FileText className="h-4 w-4 shrink-0 text-oak-400" />
           {generating ? 'Generating...' : 'Generate Tailored Resume'}
         </button>
       </div>
@@ -188,18 +215,18 @@ export const ResumeStudioPage: React.FC = () => {
         </div>
       )}
       {message && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 text-sm">
+        <div className="rounded-xl bg-obsidian-900 text-oak-200 px-4 py-2.5 text-sm border border-oak-400/25">
           {message}
         </div>
       )}
 
       {/* Saved Versions + Editor + Live Preview / LaTeX Source */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Saved versions */}
-        <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 p-4 space-y-2 h-fit">
-          <div className="text-xs font-bold uppercase text-slate-400 px-1 mb-2">Saved Versions ({resumes.length})</div>
+        <div className="xl:col-span-3 bg-cream-50 rounded-2xl border border-cream-200 p-4 space-y-2 h-fit min-w-0">
+          <div className="text-xs font-bold uppercase text-oak-700 px-1 mb-2">Saved Versions ({resumes.length})</div>
           {resumes.length === 0 ? (
-            <p className="text-xs text-slate-500 px-1">Generate your first tailored resume above.</p>
+            <p className="text-xs text-obsidian-600 px-1">Generate your first tailored resume above.</p>
           ) : (
             resumes.map((r) => (
               <button
@@ -212,12 +239,14 @@ export const ResumeStudioPage: React.FC = () => {
                 }}
                 className={`w-full text-left rounded-xl p-3 border text-xs transition-all ${
                   activeResume?.id === r.id
-                    ? 'bg-brand-50 border-brand-300 text-brand-900'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                    ? 'bg-obsidian-900 border-oak-400/40 text-oak-200'
+                    : 'bg-white border-cream-200 hover:bg-oak-50 text-obsidian-800'
                 }`}
               >
                 <div className="font-bold truncate">{r.title}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">v{r.version} · {r.template}</div>
+                <div className={`text-[11px] mt-0.5 ${activeResume?.id === r.id ? 'text-oak-300/80' : 'text-obsidian-500'}`}>
+                  v{r.version} · {r.template}
+                </div>
               </button>
             ))
           )}
@@ -226,35 +255,35 @@ export const ResumeStudioPage: React.FC = () => {
         {/* Editor & Live Preview */}
         {activeResume ? (
           <>
-            <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 space-y-4 h-fit">
+            <div className="xl:col-span-4 bg-cream-50 rounded-2xl border border-cream-200 p-5 space-y-4 h-fit min-w-0">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-slate-900 flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-brand-600" /> Edit Content
+                <h2 className="font-bold text-obsidian-900 flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-oak-600" /> Edit Content
                 </h2>
                 <button
                   type="button"
                   onClick={handleSaveEdits}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 text-white px-3 py-1.5 text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-obsidian-900 text-oak-200 px-3 py-1.5 text-xs font-semibold"
                 >
-                  <Save className="h-3.5 w-3.5" /> {saving ? 'Saving...' : 'Save'}
+                  <Save className="h-3.5 w-3.5 text-oak-400" /> {saving ? 'Saving...' : 'Save'}
                 </button>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Resume Title</label>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">Resume Title</label>
                 <input
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
                   value={activeResume.title}
                   onChange={(e) => setActiveResume({ ...activeResume, title: e.target.value })}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Tailored Summary</label>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">Tailored Summary</label>
                 <textarea
                   rows={4}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
                   value={activeResume.content_json.summary}
                   onChange={(e) =>
                     setActiveResume({
@@ -266,9 +295,9 @@ export const ResumeStudioPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Skills (comma separated)</label>
+                <label className="block text-xs font-semibold text-obsidian-700 mb-1">Skills (comma separated)</label>
                 <input
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-3 py-2 text-sm"
                   value={(activeResume.content_json.skills || []).join(', ')}
                   onChange={(e) =>
                     setActiveResume({
@@ -282,46 +311,219 @@ export const ResumeStudioPage: React.FC = () => {
                 />
               </div>
 
+              <div className="border-t border-cream-200 pt-3 space-y-2.5">
+                <div className="text-xs font-bold uppercase tracking-wider text-oak-700">
+                  Contact & Links (Header)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    placeholder="Phone"
+                    className="rounded-xl border border-cream-300 bg-white px-2.5 py-1.5 text-xs"
+                    value={activeResume.content_json.contact.phone || ''}
+                    onChange={(e) =>
+                      setActiveResume({
+                        ...activeResume,
+                        content_json: {
+                          ...activeResume.content_json,
+                          contact: { ...activeResume.content_json.contact, phone: e.target.value },
+                        },
+                      })
+                    }
+                  />
+                  <input
+                    placeholder="Location"
+                    className="rounded-xl border border-cream-300 bg-white px-2.5 py-1.5 text-xs"
+                    value={activeResume.content_json.contact.location || ''}
+                    onChange={(e) =>
+                      setActiveResume({
+                        ...activeResume,
+                        content_json: {
+                          ...activeResume.content_json,
+                          contact: { ...activeResume.content_json.contact, location: e.target.value },
+                        },
+                      })
+                    }
+                  />
+                </div>
+                <input
+                  placeholder="LinkedIn URL (e.g. https://linkedin.com/in/...)"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-2.5 py-1.5 text-xs"
+                  value={activeResume.content_json.contact.linkedin || ''}
+                  onChange={(e) =>
+                    setActiveResume({
+                      ...activeResume,
+                      content_json: {
+                        ...activeResume.content_json,
+                        contact: { ...activeResume.content_json.contact, linkedin: e.target.value },
+                      },
+                    })
+                  }
+                />
+                <input
+                  placeholder="GitHub URL (e.g. https://github.com/...)"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-2.5 py-1.5 text-xs"
+                  value={activeResume.content_json.contact.github || ''}
+                  onChange={(e) =>
+                    setActiveResume({
+                      ...activeResume,
+                      content_json: {
+                        ...activeResume.content_json,
+                        contact: { ...activeResume.content_json.contact, github: e.target.value },
+                      },
+                    })
+                  }
+                />
+                <input
+                  placeholder="Portfolio URL (e.g. https://yourdomain.dev)"
+                  className="w-full rounded-xl border border-cream-300 bg-white px-2.5 py-1.5 text-xs"
+                  value={activeResume.content_json.contact.portfolio || ''}
+                  onChange={(e) =>
+                    setActiveResume({
+                      ...activeResume,
+                      content_json: {
+                        ...activeResume.content_json,
+                        contact: { ...activeResume.content_json.contact, portfolio: e.target.value },
+                      },
+                    })
+                  }
+                />
+
+                {(activeResume.content_json.contact.other_links || []).map((lnk, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5">
+                    <input
+                      className="w-24 rounded-lg border border-cream-300 bg-white px-2 py-1 text-xs"
+                      value={lnk.label}
+                      onChange={(e) => {
+                        const next = [...(activeResume.content_json.contact.other_links || [])];
+                        next[idx] = { ...lnk, label: e.target.value };
+                        setActiveResume({
+                          ...activeResume,
+                          content_json: {
+                            ...activeResume.content_json,
+                            contact: { ...activeResume.content_json.contact, other_links: next },
+                          },
+                        });
+                      }}
+                    />
+                    <input
+                      className="flex-1 min-w-0 rounded-lg border border-cream-300 bg-white px-2 py-1 text-xs"
+                      value={lnk.url}
+                      onChange={(e) => {
+                        const next = [...(activeResume.content_json.contact.other_links || [])];
+                        next[idx] = { ...lnk, url: e.target.value };
+                        setActiveResume({
+                          ...activeResume,
+                          content_json: {
+                            ...activeResume.content_json,
+                            contact: { ...activeResume.content_json.contact, other_links: next },
+                          },
+                        });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveResume({
+                          ...activeResume,
+                          content_json: {
+                            ...activeResume.content_json,
+                            contact: {
+                              ...activeResume.content_json.contact,
+                              other_links: (activeResume.content_json.contact.other_links || []).filter(
+                                (_, i) => i !== idx,
+                              ),
+                            },
+                          },
+                        })
+                      }
+                      className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    placeholder="LeetCode"
+                    className="w-24 rounded-lg border border-cream-300 bg-white px-2 py-1 text-xs"
+                    value={newOtherLabel}
+                    onChange={(e) => setNewOtherLabel(e.target.value)}
+                  />
+                  <input
+                    placeholder="https://leetcode.com/..."
+                    className="flex-1 min-w-0 rounded-lg border border-cream-300 bg-white px-2 py-1 text-xs"
+                    value={newOtherUrl}
+                    onChange={(e) => setNewOtherUrl(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newOtherLabel.trim() || !newOtherUrl.trim()) return;
+                      setActiveResume({
+                        ...activeResume,
+                        content_json: {
+                          ...activeResume.content_json,
+                          contact: {
+                            ...activeResume.content_json.contact,
+                            other_links: [
+                              ...(activeResume.content_json.contact.other_links || []),
+                              { label: newOtherLabel.trim(), url: newOtherUrl.trim() },
+                            ],
+                          },
+                        },
+                      });
+                      setNewOtherLabel('');
+                      setNewOtherUrl('');
+                    }}
+                    className="p-1.5 rounded-lg bg-obsidian-900 text-oak-200 hover:bg-obsidian-800"
+                    title="Add link"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
               <div className="pt-2 grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => handleExport('pdf')}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold py-2.5"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-oak-200 text-xs font-semibold py-2.5 border border-oak-400/20"
                 >
-                  <Download className="h-3.5 w-3.5" /> PDF
+                  <Download className="h-3.5 w-3.5 text-oak-400" /> PDF
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport('tex')}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2.5"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-oak-500 hover:bg-oak-600 text-obsidian-950 text-xs font-semibold py-2.5"
                 >
                   <Code2 className="h-3.5 w-3.5" /> .TEX
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExport('docx')}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold py-2.5"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-cream-300 bg-white hover:bg-oak-50 text-obsidian-800 text-xs font-semibold py-2.5"
                 >
-                  <Download className="h-3.5 w-3.5" /> DOCX
+                  <Download className="h-3.5 w-3.5 text-oak-600" /> DOCX
                 </button>
               </div>
               <Link
                 to={`/ats-analyzer?resumeId=${activeResume.id}`}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold py-2"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-oak-100 hover:bg-oak-200 text-oak-900 text-xs font-semibold py-2"
               >
                 <FileCheck2 className="h-3.5 w-3.5" /> Send to ATS Analyzer
               </Link>
             </div>
 
             {/* Live Preview / LaTeX Source Toggle */}
-            <div className="lg:col-span-5 space-y-3">
-              <div className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-1.5">
+            <div className="xl:col-span-5 space-y-3 min-w-0">
+              <div className="flex items-center justify-between bg-cream-50 rounded-xl border border-cream-200 p-1.5">
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => setPreviewMode('preview')}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      previewMode === 'preview' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                      previewMode === 'preview' ? 'bg-obsidian-900 text-oak-200' : 'text-obsidian-700 hover:bg-oak-50'
                     }`}
                   >
                     <Eye className="h-3.5 w-3.5" /> Job-Ready Preview
@@ -333,7 +535,7 @@ export const ResumeStudioPage: React.FC = () => {
                       if (!latexSource) loadLatex(activeResume.id);
                     }}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                      previewMode === 'latex' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                      previewMode === 'latex' ? 'bg-obsidian-900 text-oak-200' : 'text-obsidian-700 hover:bg-oak-50'
                     }`}
                   >
                     <Code2 className="h-3.5 w-3.5" /> LaTeX (.tex) Source
@@ -343,7 +545,7 @@ export const ResumeStudioPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCopyLatex}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-oak-100 text-oak-900 hover:bg-oak-200"
                   >
                     {copiedLatex ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedLatex ? 'Copied!' : 'Copy LaTeX'}
@@ -352,7 +554,7 @@ export const ResumeStudioPage: React.FC = () => {
               </div>
 
               {previewMode === 'latex' ? (
-                <pre className="bg-slate-900 text-slate-100 rounded-2xl p-5 text-[11px] leading-relaxed overflow-auto max-h-[680px] font-mono border border-slate-800">
+                <pre className="bg-obsidian-900 text-oak-200 rounded-2xl p-5 text-[11px] leading-relaxed overflow-auto max-h-[680px] font-mono border border-obsidian-700">
                   {latexSource || 'Loading LaTeX source...'}
                 </pre>
               ) : (
@@ -370,18 +572,75 @@ export const ResumeStudioPage: React.FC = () => {
                     >
                       {activeResume.content_json.contact.full_name}
                     </h3>
-                    <p className="text-[11px] text-slate-600 mt-1">
-                      {[
-                        activeResume.content_json.contact.location,
-                        activeResume.content_json.contact.phone,
-                        activeResume.content_json.contact.email,
-                        activeResume.content_json.contact.github ? 'GitHub' : '',
-                        activeResume.content_json.contact.linkedin ? 'LinkedIn' : '',
-                        activeResume.content_json.contact.portfolio ? 'Portfolio' : '',
-                      ]
-                        .filter(Boolean)
-                        .join('  |  ')}
-                    </p>
+                    {(activeResume.content_json.contact.phone || activeResume.content_json.contact.location) && (
+                      <p className="text-[11px] text-slate-700 mt-1">
+                        {[activeResume.content_json.contact.phone, activeResume.content_json.contact.location]
+                          .filter(Boolean)
+                          .join('   •   ')}
+                      </p>
+                    )}
+                    <div
+                      className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-700 ${
+                        isLatexLayout ? 'justify-center' : ''
+                      }`}
+                    >
+                      {activeResume.content_json.contact.email && (
+                        <a
+                          href={`mailto:${activeResume.content_json.contact.email}`}
+                          className="inline-flex items-center gap-1 hover:underline"
+                        >
+                          <Mail className="h-3 w-3" />
+                          <span>{activeResume.content_json.contact.email}</span>
+                        </a>
+                      )}
+                      {activeResume.content_json.contact.linkedin && (
+                        <a
+                          href={toHref(activeResume.content_json.contact.linkedin)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 hover:underline"
+                        >
+                          <Linkedin className="h-3 w-3" />
+                          <span>LinkedIn</span>
+                        </a>
+                      )}
+                      {activeResume.content_json.contact.github && (
+                        <a
+                          href={toHref(activeResume.content_json.contact.github)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 hover:underline"
+                        >
+                          <Github className="h-3 w-3" />
+                          <span>GitHub</span>
+                        </a>
+                      )}
+                      {activeResume.content_json.contact.portfolio && (
+                        <a
+                          href={toHref(activeResume.content_json.contact.portfolio)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 hover:underline"
+                        >
+                          <Globe className="h-3 w-3" />
+                          <span>Portfolio</span>
+                        </a>
+                      )}
+                      {(activeResume.content_json.contact.other_links || []).map((lnk, idx) =>
+                        lnk.label && lnk.url ? (
+                          <a
+                            key={idx}
+                            href={toHref(lnk.url)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 hover:underline"
+                          >
+                            <Link2 className="h-3 w-3" />
+                            <span>{lnk.label}</span>
+                          </a>
+                        ) : null,
+                      )}
+                    </div>
                   </div>
 
                   {/* Summary */}

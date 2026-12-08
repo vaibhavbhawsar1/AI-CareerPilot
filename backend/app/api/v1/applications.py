@@ -145,6 +145,28 @@ def update_application(
     return _serialize_app(db, app)
 
 
+@router.delete("/by-job/{job_id}", status_code=204)
+def unsave_job_application(
+    job_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.profile:
+        raise HTTPException(status_code=404, detail="Profile not found.")
+    app = (
+        db.query(Application)
+        .filter(Application.job_id == job_id, Application.profile_id == current_user.profile.id)
+        .first()
+    )
+    if not app:
+        raise HTTPException(status_code=404, detail="Saved job not found.")
+    job_title = app.job.title if app.job else f"Job #{job_id}"
+    company = app.job.company if app.job else ""
+    db.delete(app)
+    log_activity(db, current_user.profile.id, "Job Unsaved", f"{job_title} at {company}".strip())
+    db.commit()
+
+
 @router.delete("/{application_id}", status_code=204)
 def delete_application(
     application_id: int,

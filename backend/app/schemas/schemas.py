@@ -66,6 +66,11 @@ class ExperienceItem(BaseModel):
     highlights: List[str] = Field(default_factory=list)
 
 
+class ProfileLinkItem(BaseModel):
+    label: str
+    url: str
+
+
 class ProfileUpdate(BaseModel):
     full_name: Optional[str] = None
     email: Optional[str] = None
@@ -73,6 +78,10 @@ class ProfileUpdate(BaseModel):
     location: Optional[str] = None
     headline: Optional[str] = None
     summary: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    github_url: Optional[str] = None
+    portfolio_url: Optional[str] = None
+    other_links: Optional[List[ProfileLinkItem]] = None
     preferred_roles: Optional[List[str]] = None
     preferred_locations: Optional[List[str]] = None
     work_mode_preference: Optional[str] = None
@@ -102,6 +111,10 @@ class ProfileResponse(BaseModel):
     location: str
     headline: str
     summary: str
+    linkedin_url: str = ""
+    github_url: str = ""
+    portfolio_url: str = ""
+    other_links: List[ProfileLinkItem] = Field(default_factory=list)
     preferred_roles: List[str]
     preferred_locations: List[str]
     work_mode_preference: str
@@ -124,6 +137,10 @@ class ParsedResumePreview(BaseModel):
     extracted_location: str = ""
     extracted_headline: str = ""
     extracted_summary: str = ""
+    extracted_linkedin: str = ""
+    extracted_github: str = ""
+    extracted_portfolio: str = ""
+    extracted_other_links: List[ProfileLinkItem] = Field(default_factory=list)
     education: List[EducationItem]
     skills: List[str]
     projects: List[ProjectItem]
@@ -173,6 +190,7 @@ class JobOut(BaseModel):
     match: Optional[JobMatchSummary] = None
     is_saved: bool = False
     application_status: Optional[str] = None
+    application_id: Optional[int] = None
 
 
 class JobIngestRequest(BaseModel):

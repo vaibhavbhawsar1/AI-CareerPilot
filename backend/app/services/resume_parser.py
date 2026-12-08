@@ -39,6 +39,24 @@ SECTION_HEADERS = {
 }
 
 
+def extract_pdf_links(content: bytes) -> List[str]:
+    """Extract embedded hyperlink URIs from a PDF file."""
+    uris: List[str] = []
+    seen = set()
+    try:
+        doc = fitz.open(stream=content, filetype="pdf")
+        for page in doc:
+            for link in page.get_links():
+                uri = (link.get("uri") or "").strip()
+                if uri and uri not in seen and not uri.startswith("mailto:"):
+                    uris.append(uri)
+                    seen.add(uri)
+        doc.close()
+    except Exception:
+        pass
+    return uris
+
+
 def extract_text_from_file(filename: str, content: bytes) -> str:
     """Extract raw plain text from PDF, DOCX, or TXT bytes with Unicode NFKC normalization."""
     lower = filename.lower()
@@ -138,7 +156,55 @@ def _extract_location_from_header(header_lines: List[str], full_name: str, email
     return ""
 
 
-def parse_resume_text(filename: str, raw_text: str) -> Dict:
+def _classify_profile_links(raw_text: str, extra_uris: List[str] | None = None) -> Dict:
+    urls = list(extra_uris or [])
+    for m in re.findall(r"https?://[^\s<>\")]+", raw_text):
+        clean = m.rstrip(".,;|")
+        if clean not in urls:
+            urls.append(clean)
+
+    linkedin = ""
+    github = ""
+    portfolio = ""
+    other_links: List[Dict[str, str]] = []
+    known_other_hosts = {
+        "leetcode.com": "LeetCode",
+        "kaggle.com": "Kaggle",
+        "hackerrank.com": "HackerRank",
+        "codeforces.com": "Codeforces",
+        "medium.com": "Medium",
+        "behance.net": "Behance",
+        "dribbble.com": "Dribbble",
+    }
+
+    for u in urls:
+        low = u.lower()
+        if "linkedin.com" in low and not linkedin:
+            linkedin = u
+        elif "github.com" in low and not github:
+            github = u
+        else:
+            matched_label = None
+            for host, label in known_other_hosts.items():
+                if host in low:
+                    matched_label = label
+                    break
+            if matched_label:
+                other_links.append({"label": matched_label, "url": u})
+            elif not portfolio:
+                portfolio = u
+            else:
+                other_links.append({"label": "Website", "url": u})
+
+    return {
+        "linkedin": linkedin,
+        "github": github,
+        "portfolio": portfolio,
+        "other_links": other_links,
+    }
+
+
+def parse_resume_text(filename: str, raw_text: str, pdf_links: List[str] | None = None) -> Dict:
     """Parse unstructured resume text into structured candidate profile fields."""
     normalized_text = unicodedata.normalize("NFKC", raw_text)
     lines = [l.strip() for l in normalized_text.splitlines() if l.strip()]
@@ -269,6 +335,8 @@ def parse_resume_text(filename: str, raw_text: str) -> Dict:
     if edu_items and tech_skills:
         extracted_headline = f"{edu_items[0]['degree']} {edu_items[0]['field_of_study']} | {', '.join(tech_skills[:4])}".strip()
 
+    parsed_links = _classify_profile_links(normalized_text, pdf_links)
+
     return {
         "filename": filename,
         "extracted_name": extracted_name,
@@ -277,6 +345,10 @@ def parse_resume_text(filename: str, raw_text: str) -> Dict:
         "extracted_location": extracted_location,
         "extracted_headline": extracted_headline,
         "extracted_summary": extracted_summary,
+        "extracted_linkedin": parsed_links["linkedin"],
+        "extracted_github": parsed_links["github"],
+        "extracted_portfolio": parsed_links["portfolio"],
+        "extracted_other_links": parsed_links["other_links"],
         "education": edu_items,
         "skills": tech_skills,
         "projects": projects,

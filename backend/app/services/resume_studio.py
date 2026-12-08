@@ -146,6 +146,7 @@ def generate_tailored_resume_content(
             "github": links.get("github", ""),
             "linkedin": links.get("linkedin", ""),
             "portfolio": links.get("portfolio", ""),
+            "other_links": links.get("other_links", []),
         },
         "summary": tailored_summary,
         "skills": ordered_skills,
@@ -173,10 +174,15 @@ def export_resume_latex(content: Dict[str, Any]) -> str:
     if contact.get("email"):
         em = contact["email"]
         contact_items.append(rf"\href{{mailto:{_escape_latex(em)}}}{{\underline{{{_escape_latex(em)}}}}}")
-    for label, key in [("GitHub", "github"), ("LinkedIn", "linkedin"), ("Portfolio", "portfolio")]:
+    for label, key in [("LinkedIn", "linkedin"), ("GitHub", "github"), ("Portfolio", "portfolio")]:
         url = (contact.get(key) or "").strip()
         if url:
             contact_items.append(rf"\href{{{_escape_latex(url)}}}{{\underline{{{label}}}}}")
+    for item in contact.get("other_links") or []:
+        lbl = _escape_latex((item.get("label") or "").strip())
+        url = (item.get("url") or "").strip()
+        if lbl and url:
+            contact_items.append(rf"\href{{{_escape_latex(url)}}}{{\underline{{{lbl}}}}}")
 
     contact_line = r" $|$ ".join(contact_items)
 
@@ -339,13 +345,20 @@ def export_resume_docx(content: Dict[str, Any], template: str = "latex-classic")
     name_run.font.size = Pt(19)
     name_run.font.color.rgb = accent
 
+    other_parts = [
+        f"{item.get('label', 'Link')}: {item.get('url', '')}"
+        for item in (contact.get("other_links") or [])
+        if item.get("label") and item.get("url")
+    ]
     contact_parts = [
         p for p in [
             contact.get("location"),
             contact.get("phone"),
             contact.get("email"),
-            contact.get("github"),
-            contact.get("linkedin"),
+            f"LinkedIn: {contact['linkedin']}" if contact.get("linkedin") else "",
+            f"GitHub: {contact['github']}" if contact.get("github") else "",
+            f"Portfolio: {contact['portfolio']}" if contact.get("portfolio") else "",
+            *other_parts,
         ] if p
     ]
     if contact_parts:
@@ -536,23 +549,54 @@ def export_resume_pdf(content: Dict[str, Any], template: str = "latex-classic") 
         page.insert_text((margin_x, y), full_name, fontname=font_bold, fontsize=18, color=accent)
         y += 16
 
-    contact_parts = [
-        p for p in [
-            contact.get("location"),
-            contact.get("phone"),
-            contact.get("email"),
-            "GitHub" if contact.get("github") else "",
-            "LinkedIn" if contact.get("linkedin") else "",
-        ] if p
-    ]
-    contact_line = "  |  ".join(contact_parts)
-    if contact_line:
-        if is_latex and fitz.get_text_length(contact_line, fontname=font_reg, fontsize=9.0) <= max_width:
-            cw = fitz.get_text_length(contact_line, fontname=font_reg, fontsize=9.0)
-            page.insert_text(((595 - cw) / 2, y), contact_line, fontname=font_reg, fontsize=9.0, color=muted)
+    def _normalize_uri(raw_url: str) -> str:
+        u = (raw_url or "").strip()
+        if not u:
+            return ""
+        if u.startswith(("http://", "https://", "mailto:")):
+            return u
+        return f"https://{u}"
+
+    contact_segments = []
+    if contact.get("location"):
+        contact_segments.append((contact["location"], ""))
+    if contact.get("phone"):
+        contact_segments.append((contact["phone"], ""))
+    if contact.get("email"):
+        contact_segments.append((contact["email"], f"mailto:{contact['email']}"))
+    for label, key in [("LinkedIn", "linkedin"), ("GitHub", "github"), ("Portfolio", "portfolio")]:
+        u = _normalize_uri(contact.get(key, ""))
+        if u:
+            contact_segments.append((label, u))
+    for item in contact.get("other_links") or []:
+        lbl = (item.get("label") or "").strip()
+        u = _normalize_uri(item.get("url") or "")
+        if lbl and u:
+            contact_segments.append((lbl, u))
+
+    if contact_segments:
+        sep = "  |  "
+        sep_w = fitz.get_text_length(sep, fontname=font_reg, fontsize=9.0)
+        total_w = sum(fitz.get_text_length(lbl, fontname=font_reg, fontsize=9.0) for lbl, _ in contact_segments)
+        total_w += sep_w * max(0, len(contact_segments) - 1)
+
+        if total_w <= max_width:
+            cur_x = ((595 - total_w) / 2) if is_latex else margin_x
+            for idx, (lbl, uri) in enumerate(contact_segments):
+                seg_w = fitz.get_text_length(lbl, fontname=font_reg, fontsize=9.0)
+                seg_color = (0.12, 0.24, 0.45) if uri else muted
+                page.insert_text((cur_x, y), lbl, fontname=font_reg, fontsize=9.0, color=seg_color)
+                if uri:
+                    page.insert_link(
+                        {"kind": fitz.LINK_URI, "from": fitz.Rect(cur_x, y - 9, cur_x + seg_w, y + 2), "uri": uri}
+                    )
+                cur_x += seg_w
+                if idx < len(contact_segments) - 1:
+                    page.insert_text((cur_x, y), sep, fontname=font_reg, fontsize=9.0, color=muted)
+                    cur_x += sep_w
             y += 12
         else:
-            write_wrapped(contact_line, fontsize=9.0, color=muted)
+            write_wrapped(sep.join(lbl for lbl, _ in contact_segments), fontsize=9.0, color=muted)
     y += 2
 
     if content.get("summary"):

@@ -14,7 +14,7 @@ from app.models.models import (
 )
 from app.schemas.schemas import ParsedResumePreview, ProfileResponse, ProfileUpdate
 from app.services.helpers import log_activity, serialize_profile
-from app.services.resume_parser import extract_text_from_file, parse_resume_text
+from app.services.resume_parser import extract_pdf_links, extract_text_from_file, parse_resume_text
 from app.services.seed_data import get_or_create_skill
 
 router = APIRouter(prefix="/profile", tags=["Candidate Profile"])
@@ -58,6 +58,9 @@ def update_profile(
         "location",
         "headline",
         "summary",
+        "linkedin_url",
+        "github_url",
+        "portfolio_url",
         "preferred_roles",
         "preferred_locations",
         "work_mode_preference",
@@ -68,6 +71,13 @@ def update_profile(
         val = getattr(payload, field)
         if val is not None:
             setattr(profile, field, val)
+
+    if payload.other_links is not None:
+        profile.other_links = [
+            {"label": item.label.strip(), "url": item.url.strip()}
+            for item in payload.other_links
+            if item.label.strip() and item.url.strip()
+        ]
 
     if payload.full_name:
         current_user.full_name = payload.full_name
@@ -163,7 +173,8 @@ async def upload_and_parse_resume(
     if not raw_text:
         raise HTTPException(status_code=422, detail="Could not extract readable text from the uploaded resume.")
 
-    parsed = parse_resume_text(filename, raw_text)
+    pdf_links = extract_pdf_links(content) if filename.lower().endswith(".pdf") else []
+    parsed = parse_resume_text(filename, raw_text, pdf_links=pdf_links)
     profile = _get_or_create_profile(db, current_user)
     profile.resume_filename = filename
     profile.parsed_resume_raw = raw_text[:8000]

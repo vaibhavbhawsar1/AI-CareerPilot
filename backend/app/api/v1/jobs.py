@@ -21,7 +21,7 @@ def _attach_matches_and_status(db: Session, user: User, jobs: List[Job]) -> List
     match_map = {}
     if profile:
         apps = db.query(Application).filter(Application.profile_id == profile.id).all()
-        app_map = {a.job_id: a.status for a in apps}
+        app_map = {a.job_id: (a.status, a.id) for a in apps}
         existing_matches = db.query(JobMatch).filter(JobMatch.profile_id == profile.id).all()
         match_map = {m.job_id: m for m in existing_matches}
 
@@ -30,7 +30,15 @@ def _attach_matches_and_status(db: Session, user: User, jobs: List[Job]) -> List
         match_obj = match_map.get(job.id)
         if profile and match_obj is None:
             match_obj = compute_and_store_match(db, profile, job)
-        out.append(serialize_job(job, match_obj, app_map.get(job.id)))
+        app_info = app_map.get(job.id)
+        out.append(
+            serialize_job(
+                job,
+                match_obj,
+                app_info[0] if app_info else None,
+                app_info[1] if app_info else None,
+            )
+        )
     return out
 
 

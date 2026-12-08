@@ -57,6 +57,8 @@ def _make_sample_pdf_bytes() -> bytes:
     for line in lines:
         page.insert_text((50, y), line, fontsize=11)
         y += 18
+    page.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(50, 45, 200, 65), "uri": "https://github.com/priya-nair"})
+    page.insert_link({"kind": fitz.LINK_URI, "from": fitz.Rect(210, 45, 350, 65), "uri": "https://linkedin.com/in/priya-nair"})
     raw = doc.tobytes()
     doc.close()
     return raw
@@ -86,6 +88,8 @@ def test_end_to_end_live_student_journey(client: TestClient):
     assert "SQL" in parsed_pdf["skills"]
     assert "Final-year CSE undergraduate" in parsed_pdf["extracted_summary"]
     assert parsed_pdf["extracted_location"] == "Bengaluru, India"
+    assert parsed_pdf["extracted_github"] == "https://github.com/priya-nair"
+    assert parsed_pdf["extracted_linkedin"] == "https://linkedin.com/in/priya-nair"
     assert len(parsed_pdf["projects"]) == 1
     assert len(parsed_pdf["certifications"]) == 1
 
@@ -113,6 +117,10 @@ def test_end_to_end_live_student_journey(client: TestClient):
             "location": "Bengaluru",
             "headline": "B.Tech CSE Student",
             "summary": "Data analytics enthusiast with Python, Pandas, Excel, and SQL skills.",
+            "linkedin_url": "https://linkedin.com/in/priya-nair",
+            "github_url": "https://github.com/priya-nair",
+            "portfolio_url": "https://priyanair.dev",
+            "other_links": [{"label": "LeetCode", "url": "https://leetcode.com/u/priya"}],
             "preferred_roles": ["Data Analyst Intern"],
             "work_mode_preference": "Remote",
             "education": [
@@ -194,6 +202,8 @@ def test_end_to_end_live_student_journey(client: TestClient):
     assert latex_json.status_code == 200
     assert "\\documentclass" in latex_json.json()["latex"]
     assert "\\section{Projects}" in latex_json.json()["latex"]
+    assert "https://github.com/priya-nair" in latex_json.json()["latex"]
+    assert "LeetCode" in latex_json.json()["latex"]
 
     tex_resp = client.get(f"/api/v1/resumes/{resume['id']}/export?format=tex", headers=headers)
     assert tex_resp.status_code == 200
@@ -224,7 +234,7 @@ def test_end_to_end_live_student_journey(client: TestClient):
     powerbi_item = next(i for i in gap["items"] if i["skill"] == "Power BI")
     assert len(powerbi_item["resources"]) >= 1
 
-    # 11. Application Tracker + Dashboard + Integrations
+    # 11. Application Tracker + Unsave by job + Dashboard + Integrations
     app_resp = client.post(
         "/api/v1/applications",
         headers=headers,
@@ -232,6 +242,21 @@ def test_end_to_end_live_student_journey(client: TestClient):
     )
     assert app_resp.status_code == 201
     app_id = app_resp.json()["id"]
+
+    # Unsave by job_id and re-save
+    unsave_resp = client.delete(f"/api/v1/applications/by-job/{da_job['id']}", headers=headers)
+    assert unsave_resp.status_code == 204
+    job_check = client.get(f"/api/v1/jobs/{da_job['id']}", headers=headers).json()
+    assert job_check["is_saved"] is False
+    assert job_check["application_status"] is None
+
+    app_resp2 = client.post(
+        "/api/v1/applications",
+        headers=headers,
+        json={"job_id": da_job["id"], "resume_id": resume["id"], "status": "Saved", "notes": "Learning Power BI"},
+    )
+    assert app_resp2.status_code == 201
+    app_id = app_resp2.json()["id"]
 
     patch_resp = client.patch(
         f"/api/v1/applications/{app_id}",
