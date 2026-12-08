@@ -82,7 +82,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-cream-200/80 hover:bg-obsidian-800 hover:text-oak-300 transition-colors"
         >
           <LogOut className="h-4 w-4" />
-          <span>Sign Out</span>
+          <span>Sign Out / Switch User</span>
         </button>
       </div>
     </div>

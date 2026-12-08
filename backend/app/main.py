@@ -1,3 +1,4 @@
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -13,6 +14,9 @@ from app.services.db_migration import migrate_sqlite_to_engine
 from app.services.helpers import hydrate_resume_content
 from app.services.seed_data import run_all_seeds
 from sqlalchemy.orm.attributes import flag_modified
+
+
+SERVER_BOOT_ID = uuid.uuid4().hex
 
 
 def _ensure_profile_link_columns() -> None:
@@ -92,6 +96,7 @@ def health_check():
     return {
         "status": overall,
         "service": settings.PROJECT_NAME,
+        "boot_id": SERVER_BOOT_ID,
         "database": db_info,
         "redis": cache_info,
     }

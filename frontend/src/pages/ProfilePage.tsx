@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -9,11 +10,14 @@ import {
   FileText,
   FileUp,
   Plus,
+  RotateCcw,
   Save,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { CandidateProfile, CompletionChecklistItem, ParsedResumePreview } from '../types';
 
 type TabKey = 'personal' | 'education' | 'skills' | 'projects' | 'experience' | 'certifications' | 'preferences';
@@ -59,6 +63,8 @@ function computeLiveChecklist(profile: CandidateProfile): CompletionChecklistIte
 
 export const ProfilePage: React.FC = () => {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const initialTab = searchParams.get('tab') as TabKey | null;
   const validTabs = new Set<TabKey>(['personal', 'education', 'skills', 'projects', 'experience', 'certifications', 'preferences']);
 
@@ -98,6 +104,32 @@ export const ProfilePage: React.FC = () => {
       setMessage('Profile saved & verified! AI job match scores refreshed.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetProfile = async () => {
+    if (!window.confirm('Clear all saved profile details, uploaded resume info, generated resumes, and tracked applications for this account?')) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const reset = await apiRequest<CandidateProfile>('/profile/reset', { method: 'DELETE' });
+      setProfile(reset);
+      setParsedPreview(null);
+      setNewSkill('');
+      setNewCert('');
+      setNewAchievement('');
+      setNewLinkLabel('');
+      setNewLinkUrl('');
+      setNewRole('');
+      setNewLocation('');
+      setMessage('All previous profile, resume, and application data cleared cleanly.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to reset profile data');
     } finally {
       setSaving(false);
     }
@@ -216,6 +248,16 @@ export const ProfilePage: React.FC = () => {
             <div className="text-xs text-obsidian-600">Profile Completion</div>
             <div className="text-sm font-bold text-oak-700 tabular-nums">{livePercent}%</div>
           </div>
+          <button
+            type="button"
+            onClick={handleResetProfile}
+            disabled={saving}
+            title="Clear all saved profile, resume, and application data"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-cream-50 hover:bg-rose-50 text-obsidian-800 hover:text-rose-700 border border-cream-300 text-xs font-semibold px-3.5 py-2.5 transition-colors disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Clear Data
+          </button>
           <button
             onClick={handleSave}
             disabled={saving}
@@ -358,6 +400,30 @@ export const ProfilePage: React.FC = () => {
       {/* Parsed Verification Panel */}
       {parsedPreview && (
         <div className="bg-oak-100 border border-oak-300 rounded-2xl p-5 space-y-3">
+          {parsedPreview.extracted_email &&
+            user?.email &&
+            parsedPreview.extracted_email.trim().toLowerCase() !== user.email.trim().toLowerCase() && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Different person detected:</strong> Resume email is{' '}
+                    <strong>{parsedPreview.extracted_email}</strong>, while this workspace is signed in as{' '}
+                    <strong>{user.email}</strong>. Create a separate account so your data does not mix.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate('/auth?mode=register');
+                  }}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-obsidian-900 text-oak-200 px-3 py-1.5 font-semibold"
+                >
+                  <UserPlus className="h-3.5 w-3.5 text-oak-400" /> Switch / Create Account
+                </button>
+              </div>
+            )}
           <div className="flex items-center justify-between">
             <div className="font-bold text-obsidian-900 flex items-center gap-2">
               <FileText className="h-4 w-4 text-oak-700" />

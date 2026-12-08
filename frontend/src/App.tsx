@@ -15,11 +15,18 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SkillGapPage } from './pages/SkillGapPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token } = useAuth();
+  const { token, user, sessionReady } = useAuth();
+  if (!sessionReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-cream-100 text-obsidian-700 text-sm">
+        Initializing clean session...
+      </div>
+    );
+  }
   if (!token) {
     return <Navigate to="/auth" replace />;
   }
-  return <AppLayout>{children}</AppLayout>;
+  return <AppLayout key={user?.user_id ?? 'anon'}>{children}</AppLayout>;
 };
 
 export function App() {

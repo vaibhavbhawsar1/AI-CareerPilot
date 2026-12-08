@@ -87,6 +87,7 @@ class ProfileUpdate(BaseModel):
     work_mode_preference: Optional[str] = None
     certifications: Optional[List[str]] = None
     achievements: Optional[List[str]] = None
+    resume_filename: Optional[str] = None
     education: Optional[List[EducationItem]] = None
     skills: Optional[List[SkillItem]] = None
     projects: Optional[List[ProjectItem]] = None

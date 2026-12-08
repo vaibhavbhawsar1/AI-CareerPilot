@@ -1,7 +1,7 @@
 const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem('careerpilot_token');
+  return sessionStorage.getItem('careerpilot_token');
 }
 
 export async function apiRequest<T>(
@@ -31,6 +31,9 @@ export async function apiRequest<T>(
 
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.startsWith('/auth/')) {
+    sessionStorage.removeItem('careerpilot_token');
+    sessionStorage.removeItem('careerpilot_user');
+    sessionStorage.removeItem('careerpilot_boot_id');
     localStorage.removeItem('careerpilot_token');
     localStorage.removeItem('careerpilot_user');
     window.dispatchEvent(new Event('careerpilot:unauthorized'));

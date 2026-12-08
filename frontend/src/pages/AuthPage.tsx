@@ -15,8 +15,18 @@ export const AuthPage: React.FC = () => {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
 
-  const { login, register, loading } = useAuth();
+  const { token, login, register, logout, loading } = useAuth();
   const navigate = useNavigate();
+
+  const switchMode = (nextMode: 'login' | 'register' | 'forgot') => {
+    setMode(nextMode);
+    setFullName('');
+    setEmail('');
+    setPassword('');
+    setNewPassword('');
+    setError('');
+    setInfo('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,10 +105,7 @@ export const AuthPage: React.FC = () => {
           <div className="flex rounded-xl bg-cream-200/70 p-1 mb-6">
             <button
               type="button"
-              onClick={() => {
-                setMode('login');
-                setError('');
-              }}
+              onClick={() => switchMode('login')}
               className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
                 mode === 'login' ? 'bg-obsidian-900 text-oak-200 shadow-sm' : 'text-obsidian-700'
               }`}
@@ -107,10 +114,7 @@ export const AuthPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setMode('register');
-                setError('');
-              }}
+              onClick={() => switchMode('register')}
               className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
                 mode === 'register' ? 'bg-obsidian-900 text-oak-200 shadow-sm' : 'text-obsidian-700'
               }`}
@@ -118,6 +122,19 @@ export const AuthPage: React.FC = () => {
               Create Account
             </button>
           </div>
+
+          {token && (
+            <div className="mb-4 rounded-xl bg-oak-100 border border-oak-300 px-3.5 py-2.5 text-xs text-obsidian-800 flex items-center justify-between gap-2">
+              <span>You are currently signed in. Start a fresh session for a new person?</span>
+              <button
+                type="button"
+                onClick={logout}
+                className="shrink-0 font-bold text-obsidian-900 underline hover:text-oak-800"
+              >
+                Clear Session
+              </button>
+            </div>
+          )}
 
           <h3 className="text-xl font-bold text-obsidian-900 mb-1">
             {mode === 'login' && 'Welcome back'}

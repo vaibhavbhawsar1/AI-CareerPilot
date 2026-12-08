@@ -5,6 +5,8 @@ from app.core.database import get_db
 from app.core.redis_client import invalidate_user_cache
 from app.core.security import get_current_user
 from app.models.models import (
+    ActivityLog,
+    Application,
     CandidateProfile,
     CandidateSkill,
     Education,
@@ -12,6 +14,8 @@ from app.models.models import (
     Integration,
     JobMatch,
     Project,
+    Resume,
+    ResumeAnalysis,
     User,
 )
 from app.schemas.schemas import ParsedResumePreview, ProfileResponse, ProfileUpdate
@@ -90,6 +94,7 @@ def update_profile(
         "work_mode_preference",
         "certifications",
         "achievements",
+        "resume_filename",
     ]
     for field in simple_fields:
         val = getattr(payload, field)
@@ -232,16 +237,53 @@ async def upload_and_parse_resume(
         else (extract_docx_links(content) if lower_name.endswith(".docx") else [])
     )
     parsed = parse_resume_text(filename, raw_text, pdf_links=doc_links)
-    profile = _get_or_create_profile(db, current_user)
-    prev_contact = profile_contact_snapshot(profile)
-    prev_sections = {
-        "certifications": list(profile.certifications or []),
-        "achievements": list(profile.achievements or []),
-        "project_titles": [p.title for p in (profile.projects or [])],
-    }
-    profile.resume_filename = filename
-    profile.parsed_resume_raw = raw_text[:8000]
-    log_activity(db, profile.id, "Resume Parsed", f"Extracted structured data from {filename} for review")
-    db.commit()
-
     return ParsedResumePreview(**parsed)
+
+
+@router.delete("/reset", response_model=ProfileResponse)
+def reset_profile_data(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Clear all saved profile data, generated resumes, matches, and applications for a fresh start."""
+    profile = _get_or_create_profile(db, current_user)
+    db.query(Education).filter(Education.profile_id == profile.id).delete()
+    db.query(CandidateSkill).filter(CandidateSkill.profile_id == profile.id).delete()
+    db.query(Project).filter(Project.profile_id == profile.id).delete()
+    db.query(Experience).filter(Experience.profile_id == profile.id).delete()
+    db.query(JobMatch).filter(JobMatch.profile_id == profile.id).delete()
+    db.query(Application).filter(Application.profile_id == profile.id).delete()
+    db.query(ActivityLog).filter(ActivityLog.profile_id == profile.id).delete()
+
+    resume_ids = [r[0] for r in db.query(Resume.id).filter(Resume.profile_id == profile.id).all()]
+    if resume_ids:
+        db.query(ResumeAnalysis).filter(ResumeAnalysis.resume_id.in_(resume_ids)).delete(synchronize_session=False)
+    db.query(Resume).filter(Resume.profile_id == profile.id).delete()
+
+    for integ in db.query(Integration).filter(Integration.profile_id == profile.id).all():
+        integ.handle_or_url = ""
+        integ.authorized = False
+        integ.last_synced_at = None
+
+    profile.full_name = current_user.full_name
+    profile.email = current_user.email
+    profile.phone = ""
+    profile.location = ""
+    profile.headline = ""
+    profile.summary = ""
+    profile.linkedin_url = ""
+    profile.github_url = ""
+    profile.portfolio_url = ""
+    profile.other_links = []
+    profile.preferred_roles = []
+    profile.preferred_locations = []
+    profile.work_mode_preference = "Any"
+    profile.certifications = []
+    profile.achievements = []
+    profile.resume_filename = ""
+    profile.parsed_resume_raw = ""
+
+    db.commit()
+    db.refresh(profile)
+    invalidate_user_cache(current_user.id, profile.id)
+    return serialize_profile(profile)

@@ -616,3 +616,48 @@ def test_redis_caching_health_and_sqlite_migration(client: TestClient, tmp_path)
         assert second_run["skipped_existing_users"] == copied["users"]
     finally:
         target_engine.dispose()
+
+
+def test_session_boot_id_non_polluting_upload_and_profile_reset(client: TestClient):
+    health = client.get("/api/v1/health").json()
+    assert isinstance(health.get("boot_id"), str) and len(health["boot_id"]) >= 16
+
+    token = _register_and_token(client, "freshuser@test.edu", "Rohan Kulkarni")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Save baseline profile & create a resume
+    client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "phone": "+91-9123456789",
+            "location": "Mumbai",
+            "skills": [{"name": "Python", "proficiency": "Advanced", "verified": True}],
+            "certifications": ["AWS Cloud Practitioner"],
+        },
+    )
+    gen = client.post("/api/v1/resumes/generate", headers=headers, json={"template": "latex-classic"})
+    assert gen.status_code == 201
+
+    # Uploading a different person's resume to preview must NOT mutate saved DB profile before Apply
+    other_pdf = _make_sample_pdf_bytes()
+    up = client.post(
+        "/api/v1/profile/upload-resume",
+        headers=headers,
+        files={"file": ("someone_else.pdf", other_pdf, "application/pdf")},
+    )
+    assert up.status_code == 200
+    assert up.json()["extracted_email"] == "priya.nair@test.edu"
+    prof_after_upload = client.get("/api/v1/profile", headers=headers).json()
+    assert prof_after_upload["email"] == "freshuser@test.edu"
+    assert prof_after_upload["resume_filename"] == ""
+
+    # Reset clears all saved profile data, skills, certifications, and resumes cleanly
+    reset_resp = client.delete("/api/v1/profile/reset", headers=headers)
+    assert reset_resp.status_code == 200
+    reset_json = reset_resp.json()
+    assert reset_json["phone"] == ""
+    assert reset_json["skills"] == []
+    assert reset_json["certifications"] == []
+    assert reset_json["resume_filename"] == ""
+    assert client.get("/api/v1/resumes", headers=headers).json() == []

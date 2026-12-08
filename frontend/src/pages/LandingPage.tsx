@@ -124,7 +124,7 @@ export const LandingPage: React.FC = () => {
               to="/auth"
               className="inline-flex items-center gap-2 rounded-xl bg-cream-50 border border-oak-300 hover:border-oak-500 text-obsidian-900 font-semibold px-6 py-3.5 transition-all"
             >
-              Sign In
+              {token ? 'Switch Account / Sign In' : 'Sign In'}
             </Link>
           </div>
         </div>
