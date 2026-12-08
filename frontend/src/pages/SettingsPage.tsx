@@ -1,0 +1,110 @@
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Link2, Save, Shield } from 'lucide-react';
+import { apiRequest } from '../api/client';
+import { IntegrationItem } from '../types';
+
+export const SettingsPage: React.FC = () => {
+  const [items, setItems] = useState<IntegrationItem[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    apiRequest<IntegrationItem[]>('/integrations')
+      .then(setItems)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load integrations'));
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      const updated = await apiRequest<IntegrationItem[]>('/integrations', {
+        method: 'PUT',
+        body: JSON.stringify(items),
+      });
+      setItems(updated);
+      setMessage('Authorized platform connections updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save integrations');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Settings & Authorized Integrations</h1>
+        <p className="text-sm text-slate-600">
+          Manage authorized external developer profiles. No external data is imported or shared without your explicit toggle.
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 text-sm">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-2.5 text-sm flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4" />
+          {message}
+        </div>
+      )}
+
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+        {items.map((item, idx) => (
+          <div key={item.provider} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 last:border-0 last:pb-0">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 font-bold text-slate-900 capitalize">
+                <Link2 className="h-4 w-4 text-brand-600" />
+                {item.provider}
+              </div>
+              <input
+                placeholder={`Enter your ${item.provider} profile URL`}
+                value={item.handle_or_url}
+                onChange={(e) => {
+                  const next = [...items];
+                  next[idx] = { ...item, handle_or_url: e.target.value };
+                  setItems(next);
+                }}
+                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-medium text-slate-700 shrink-0">
+              <input
+                type="checkbox"
+                checked={item.authorized}
+                onChange={(e) => {
+                  const next = [...items];
+                  next[idx] = { ...item, authorized: e.target.checked };
+                  setItems(next);
+                }}
+                className="h-4 w-4 rounded text-brand-600"
+              />
+              Authorized
+            </label>
+          </div>
+        ))}
+
+        <div className="pt-2 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <Shield className="h-4 w-4 text-emerald-600" />
+            Private resumes and applications are strictly isolated per user account.
+          </div>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-4 py-2.5"
+          >
+            <Save className="h-4 w-4" />
+            {saving ? 'Saving...' : 'Save Connections'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

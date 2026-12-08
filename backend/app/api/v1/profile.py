@@ -1,0 +1,173 @@
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.models.models import (
+    CandidateProfile,
+    CandidateSkill,
+    Education,
+    Experience,
+    JobMatch,
+    Project,
+    User,
+)
+from app.schemas.schemas import ParsedResumePreview, ProfileResponse, ProfileUpdate
+from app.services.helpers import log_activity, serialize_profile
+from app.services.resume_parser import extract_text_from_file, parse_resume_text
+from app.services.seed_data import get_or_create_skill
+
+router = APIRouter(prefix="/profile", tags=["Candidate Profile"])
+
+
+def _get_or_create_profile(db: Session, user: User) -> CandidateProfile:
+    profile = db.query(CandidateProfile).filter(CandidateProfile.user_id == user.id).first()
+    if not profile:
+        profile = CandidateProfile(
+            user_id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+        )
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+    return profile
+
+
+@router.get("", response_model=ProfileResponse)
+def get_profile(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, current_user)
+    return serialize_profile(profile)
+
+
+@router.put("", response_model=ProfileResponse)
+def update_profile(
+    payload: ProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    profile = _get_or_create_profile(db, current_user)
+
+    simple_fields = [
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "headline",
+        "summary",
+        "preferred_roles",
+        "preferred_locations",
+        "work_mode_preference",
+        "certifications",
+        "achievements",
+    ]
+    for field in simple_fields:
+        val = getattr(payload, field)
+        if val is not None:
+            setattr(profile, field, val)
+
+    if payload.full_name:
+        current_user.full_name = payload.full_name
+
+    if payload.education is not None:
+        db.query(Education).filter(Education.profile_id == profile.id).delete()
+        for edu in payload.education:
+            db.add(
+                Education(
+                    profile_id=profile.id,
+                    institution=edu.institution,
+                    degree=edu.degree,
+                    field_of_study=edu.field_of_study,
+                    start_year=edu.start_year,
+                    end_year=edu.end_year,
+                    cgpa=edu.cgpa,
+                )
+            )
+
+    if payload.skills is not None:
+        db.query(CandidateSkill).filter(CandidateSkill.profile_id == profile.id).delete()
+        seen_ids = set()
+        for s_item in payload.skills:
+            if not s_item.name.strip():
+                continue
+            skill = get_or_create_skill(db, s_item.name)
+            if skill.id in seen_ids:
+                continue
+            seen_ids.add(skill.id)
+            db.add(
+                CandidateSkill(
+                    profile_id=profile.id,
+                    skill_id=skill.id,
+                    proficiency=s_item.proficiency,
+                    verified=s_item.verified,
+                )
+            )
+
+    if payload.projects is not None:
+        db.query(Project).filter(Project.profile_id == profile.id).delete()
+        for proj in payload.projects:
+            db.add(
+                Project(
+                    profile_id=profile.id,
+                    title=proj.title,
+                    description=proj.description,
+                    tech_stack=proj.tech_stack,
+                    url=proj.url,
+                    highlights=proj.highlights,
+                )
+            )
+
+    if payload.experiences is not None:
+        db.query(Experience).filter(Experience.profile_id == profile.id).delete()
+        for exp in payload.experiences:
+            db.add(
+                Experience(
+                    profile_id=profile.id,
+                    company=exp.company,
+                    role=exp.role,
+                    location=exp.location,
+                    start_date=exp.start_date,
+                    end_date=exp.end_date,
+                    is_internship=exp.is_internship,
+                    description=exp.description,
+                    highlights=exp.highlights,
+                )
+            )
+
+    # Invalidate cached job match scores so recommendations stay accurate after profile edits
+    db.query(JobMatch).filter(JobMatch.profile_id == profile.id).delete()
+    log_activity(db, profile.id, "Profile Updated", "Updated candidate profile & verified details")
+    db.commit()
+    db.refresh(profile)
+    return serialize_profile(profile)
+
+
+@router.post("/upload-resume", response_model=ParsedResumePreview)
+async def upload_and_parse_resume(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    filename = file.filename or "resume.pdf"
+    if not filename.lower().endswith((".pdf", ".docx", ".txt")):
+        raise HTTPException(status_code=400, detail="Unsupported file format. Please upload PDF, DOCX, or TXT.")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+    raw_text = extract_text_from_file(filename, content)
+    if not raw_text:
+        raise HTTPException(status_code=422, detail="Could not extract readable text from the uploaded resume.")
+
+    parsed = parse_resume_text(filename, raw_text)
+    profile = _get_or_create_profile(db, current_user)
+    profile.resume_filename = filename
+    profile.parsed_resume_raw = raw_text[:8000]
+    log_activity(db, profile.id, "Resume Parsed", f"Extracted structured data from {filename} for review")
+    db.commit()
+
+    return ParsedResumePreview(**parsed)

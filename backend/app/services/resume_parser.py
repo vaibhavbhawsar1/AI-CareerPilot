@@ -1,0 +1,287 @@
+import io
+import re
+import unicodedata
+from typing import Dict, List
+
+import docx
+import fitz  # PyMuPDF
+
+from app.services.skill_taxonomy import extract_skills_from_text
+
+
+SECTION_HEADERS = {
+    "summary": [
+        "summary",
+        "professional summary",
+        "career summary",
+        "executive summary",
+        "objective",
+        "career objective",
+        "about",
+        "about me",
+        "profile",
+    ],
+    "education": ["education", "academic background", "academics", "qualification", "qualifications"],
+    "skills": ["skills", "technical skills", "core competencies", "technologies", "skills & tools"],
+    "projects": ["projects", "academic projects", "personal projects", "key projects", "selected projects"],
+    "experience": ["experience", "work experience", "internships", "internship", "employment", "work history"],
+    "certifications": ["certifications", "certificates", "licenses & certifications"],
+    "achievements": [
+        "achievements",
+        "awards",
+        "honors",
+        "extra curricular activities",
+        "extracurricular activities",
+        "co-curricular activities",
+        "activities",
+        "leadership",
+    ],
+}
+
+
+def extract_text_from_file(filename: str, content: bytes) -> str:
+    """Extract raw plain text from PDF, DOCX, or TXT bytes with Unicode NFKC normalization."""
+    lower = filename.lower()
+    raw = ""
+    if lower.endswith(".pdf"):
+        doc = fitz.open(stream=content, filetype="pdf")
+        pages = [page.get_text("text") for page in doc]
+        doc.close()
+        raw = "\n".join(pages).strip()
+    elif lower.endswith(".docx"):
+        word_doc = docx.Document(io.BytesIO(content))
+        lines = [p.text for p in word_doc.paragraphs if p.text.strip()]
+        for table in word_doc.tables:
+            for row in table.rows:
+                row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                if row_text:
+                    lines.append(row_text)
+        raw = "\n".join(lines).strip()
+    else:
+        raw = content.decode("utf-8", errors="ignore").strip()
+
+    # Normalize PDF ligatures (e.g. \ufb01 -> fi, \ufb02 -> fl) so headers like "Certifications" match reliably
+    return unicodedata.normalize("NFKC", raw)
+
+
+def _split_sections(text: str) -> Dict[str, List[str]]:
+    sections: Dict[str, List[str]] = {
+        "header": [],
+        "summary": [],
+        "education": [],
+        "skills": [],
+        "projects": [],
+        "experience": [],
+        "certifications": [],
+        "achievements": [],
+    }
+    current = "header"
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        clean_lower = re.sub(r"[:\-_|]+", "", line).strip().lower()
+        matched_section = None
+        if len(clean_lower.split()) <= 5:
+            for sec, aliases in SECTION_HEADERS.items():
+                if clean_lower in aliases:
+                    matched_section = sec
+                    break
+        if matched_section:
+            current = matched_section
+            continue
+        sections[current].append(line)
+    return sections
+
+
+def _join_wrapped_bullets(lines: List[str]) -> List[tuple[bool, str]]:
+    """
+    Merge wrapped continuation lines that belong to a bullet point so multi-line
+    PDF bullets are not misclassified as separate project/experience headings.
+    Returns list of (is_bullet, text).
+    """
+    merged: List[tuple[bool, str]] = []
+    bullet_chars = ("-", "•", "*", "▪", "◦")
+    for line in lines:
+        if line.startswith(bullet_chars):
+            merged.append((True, line.lstrip("-•*▪◦ ").strip()))
+        elif merged and merged[-1][0]:
+            # If the previous line was a bullet and didn't end cleanly OR this line looks like a wrapped sentence fragment
+            prev_text = merged[-1][1]
+            looks_like_continuation = (
+                not prev_text.endswith((".", "!", "?"))
+                or line[0].islower()
+                or line.startswith("(")
+                or len(line.split()) <= 2 and line.endswith(".")
+            )
+            if looks_like_continuation:
+                merged[-1] = (True, f"{prev_text} {line}".strip())
+                continue
+            merged.append((False, line))
+        else:
+            merged.append((False, line))
+    return merged
+
+
+def _extract_location_from_header(header_lines: List[str], full_name: str, email: str, phone: str) -> str:
+    for line in header_lines:
+        if full_name and line.strip() == full_name:
+            continue
+        if email and email in line:
+            continue
+        if phone and phone in line:
+            continue
+        if any(tok in line.lower() for tok in ["linkedin", "github", "portfolio", "http", "@"]):
+            continue
+        if re.search(r"[A-Za-z]{2,},\s*[A-Za-z.]{2,}", line) and len(line) <= 60:
+            return line.strip(" |•#")
+    return ""
+
+
+def parse_resume_text(filename: str, raw_text: str) -> Dict:
+    """Parse unstructured resume text into structured candidate profile fields."""
+    normalized_text = unicodedata.normalize("NFKC", raw_text)
+    lines = [l.strip() for l in normalized_text.splitlines() if l.strip()]
+    sections = _split_sections(normalized_text)
+
+    email_match = re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", normalized_text)
+    phone_match = re.search(r"(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{3,5}\)?[\s-]?)?\d{3,5}[\s-]?\d{4,5}", normalized_text)
+
+    extracted_name = ""
+    for line in (sections["header"] or lines[:4]):
+        if "@" not in line and not re.search(r"\d{5,}", line) and len(line.split()) <= 5:
+            extracted_name = re.sub(r"[^A-Za-z\s.]", "", line).strip()
+            if extracted_name:
+                break
+
+    extracted_email = email_match.group(0) if email_match else ""
+    extracted_phone = phone_match.group(0).strip() if phone_match else ""
+    extracted_location = _extract_location_from_header(
+        sections["header"], extracted_name, extracted_email, extracted_phone
+    )
+    extracted_summary = " ".join(sections["summary"]).strip()
+
+    tech_skills, _ = extract_skills_from_text(normalized_text)
+
+    # Parse education entries
+    edu_items = []
+    edu_lines = sections["education"]
+    if edu_lines:
+        # Group into blocks when a degree or year range appears
+        edu_blob = "\n".join(edu_lines)
+        cgpa_match = re.search(r"(?:CGPA|GPA)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(?:/\s*10|/\s*4)?", edu_blob, re.IGNORECASE)
+        cgpa_val = float(cgpa_match.group(1)) if cgpa_match else None
+        degree_match = re.search(
+            r"(B\.?\s*Tech|B\.?\s*E\.?|B\.?\s*Sc|M\.?\s*Tech|MCA|Bachelor(?:'s)?(?:\s+of\s+Technology)?|Master(?:'s)?)",
+            edu_blob,
+            re.IGNORECASE,
+        )
+        inst = edu_lines[0][:120]
+        degree = degree_match.group(0) if degree_match else "B.Tech"
+        field = ""
+        field_match = re.search(
+            r"(?:in|of)\s+(Computer Science(?:\s*(?:&|and)\s*Engineering)?|Information Technology|Data Science|Artificial Intelligence|CSE|IT)",
+            edu_blob,
+            re.IGNORECASE,
+        )
+        if field_match:
+            field = field_match.group(1).strip()
+        elif re.search(r"computer|cse|cs|it|data", edu_blob, re.IGNORECASE):
+            field = "Computer Science & Engineering"
+        year_matches = re.findall(r"20\d{2}", edu_blob)
+        edu_items.append(
+            {
+                "institution": inst,
+                "degree": degree,
+                "field_of_study": field,
+                "start_year": year_matches[0] if len(year_matches) >= 1 else "",
+                "end_year": year_matches[1] if len(year_matches) >= 2 else "",
+                "cgpa": cgpa_val,
+            }
+        )
+
+    # Parse projects with wrapped-bullet joining
+    projects = []
+    if sections["projects"]:
+        merged_proj = _join_wrapped_bullets(sections["projects"])
+        current_proj = None
+        for is_bullet, line in merged_proj:
+            if not is_bullet and len(line) < 110:
+                if current_proj:
+                    projects.append(current_proj)
+                proj_tech, _ = extract_skills_from_text(line)
+                current_proj = {
+                    "title": line.split("|")[0].strip(),
+                    "description": "",
+                    "tech_stack": proj_tech,
+                    "url": "",
+                    "highlights": [],
+                }
+            elif current_proj:
+                current_proj["highlights"].append(line)
+                if not current_proj["description"]:
+                    current_proj["description"] = line
+                extra_tech, _ = extract_skills_from_text(line)
+                for t in extra_tech:
+                    if t not in current_proj["tech_stack"]:
+                        current_proj["tech_stack"].append(t)
+        if current_proj:
+            projects.append(current_proj)
+
+    # Parse experiences with wrapped-bullet joining
+    experiences = []
+    if sections["experience"]:
+        merged_exp = _join_wrapped_bullets(sections["experience"])
+        current_exp = None
+        for is_bullet, line in merged_exp:
+            if not is_bullet and len(line) < 110:
+                if current_exp:
+                    experiences.append(current_exp)
+                parts = [p.strip() for p in re.split(r"\||@|—|-", line, maxsplit=1)]
+                current_exp = {
+                    "role": parts[0],
+                    "company": parts[1] if len(parts) > 1 else "Organization",
+                    "location": "",
+                    "start_date": "",
+                    "end_date": "",
+                    "is_internship": "intern" in line.lower(),
+                    "description": "",
+                    "highlights": [],
+                }
+            elif current_exp:
+                current_exp["highlights"].append(line)
+                if not current_exp["description"]:
+                    current_exp["description"] = line
+        if current_exp:
+            experiences.append(current_exp)
+
+    certifications = [l.lstrip("-•*▪ ").strip() for l in sections["certifications"] if l.strip()][:10]
+
+    # Achievements / Extra-Curriculars (keep headings clean)
+    achievements = []
+    if sections["achievements"]:
+        merged_ach = _join_wrapped_bullets(sections["achievements"])
+        for is_bullet, line in merged_ach:
+            if not is_bullet:
+                achievements.append(line)
+
+    extracted_headline = ""
+    if edu_items and tech_skills:
+        extracted_headline = f"{edu_items[0]['degree']} {edu_items[0]['field_of_study']} | {', '.join(tech_skills[:4])}".strip()
+
+    return {
+        "filename": filename,
+        "extracted_name": extracted_name,
+        "extracted_email": extracted_email,
+        "extracted_phone": extracted_phone,
+        "extracted_location": extracted_location,
+        "extracted_headline": extracted_headline,
+        "extracted_summary": extracted_summary,
+        "education": edu_items,
+        "skills": tech_skills,
+        "projects": projects,
+        "experiences": experiences,
+        "certifications": certifications,
+        "achievements": achievements,
+        "raw_text_preview": normalized_text[:1500],
+    }

@@ -1,0 +1,278 @@
+import io
+import os
+
+import docx
+import fitz
+import pytest
+from fastapi.testclient import TestClient
+
+os.environ["DATABASE_URL"] = "sqlite:///./test_careerpilot.db"
+
+from app.core.database import Base, engine
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def client():
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    with TestClient(app) as c:
+        yield c
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+    if os.path.exists("test_careerpilot.db"):
+        os.remove("test_careerpilot.db")
+
+
+def _register_and_token(client: TestClient, email: str, name: str) -> str:
+    resp = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "Password123!", "full_name": name},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["access_token"]
+
+
+def _make_sample_pdf_bytes() -> bytes:
+    doc = fitz.open()
+    page = doc.new_page()
+    lines = [
+        "Priya Nair",
+        "priya.nair@test.edu | +91-9811122233",
+        "Bengaluru, India",
+        "Professional Summary",
+        "Final-year CSE undergraduate skilled in Python, Pandas, SQL, and data analytics.",
+        "Education",
+        "State Tech University - B.Tech Computer Science CGPA: 8.6 2023-2027",
+        "Skills",
+        "Python, Pandas, Excel, SQL, Git",
+        "Projects",
+        "House Price Prediction",
+        "- Built ML regression pipeline with Python, Pandas, and SQL",
+        "across multi-year housing datasets.",
+        "Certifications",
+        "Python Data Science - NPTEL",
+    ]
+    y = 60
+    for line in lines:
+        page.insert_text((50, y), line, fontsize=11)
+        y += 18
+    raw = doc.tobytes()
+    doc.close()
+    return raw
+
+
+def test_end_to_end_live_student_journey(client: TestClient):
+    # 1. Register & login a brand-new real user
+    token = _register_and_token(client, "student1@test.edu", "Priya Nair")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "student1@test.edu", "password": "Password123!"},
+    )
+    assert login_resp.status_code == 200
+
+    # 2. Upload real PDF resume and verify PyMuPDF + NLP extraction
+    pdf_bytes = _make_sample_pdf_bytes()
+    pdf_upload = client.post(
+        "/api/v1/profile/upload-resume",
+        headers=headers,
+        files={"file": ("priya_resume.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert pdf_upload.status_code == 200, pdf_upload.text
+    parsed_pdf = pdf_upload.json()
+    assert "Python" in parsed_pdf["skills"]
+    assert "SQL" in parsed_pdf["skills"]
+    assert "Final-year CSE undergraduate" in parsed_pdf["extracted_summary"]
+    assert parsed_pdf["extracted_location"] == "Bengaluru, India"
+    assert len(parsed_pdf["projects"]) == 1
+    assert len(parsed_pdf["certifications"]) == 1
+
+    # 3. Also verify DOCX resume parsing
+    doc = docx.Document()
+    doc.add_paragraph("Priya Nair")
+    doc.add_paragraph("priya.nair@test.edu | +91-9811122233")
+    doc.add_paragraph("Skills")
+    doc.add_paragraph("Python, Pandas, Excel, SQL, Git")
+    buf = io.BytesIO()
+    doc.save(buf)
+    docx_upload = client.post(
+        "/api/v1/profile/upload-resume",
+        headers=headers,
+        files={"file": ("priya_resume.docx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    )
+    assert docx_upload.status_code == 200
+
+    # 4. Verify & save candidate profile
+    upd = client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={
+            "phone": "+91-9811122233",
+            "location": "Bengaluru",
+            "headline": "B.Tech CSE Student",
+            "summary": "Data analytics enthusiast with Python, Pandas, Excel, and SQL skills.",
+            "preferred_roles": ["Data Analyst Intern"],
+            "work_mode_preference": "Remote",
+            "education": [
+                {"institution": "State Tech University", "degree": "B.Tech", "field_of_study": "Computer Science", "start_year": "2023", "end_year": "2027", "cgpa": 8.6}
+            ],
+            "skills": [
+                {"name": "Python", "proficiency": "Advanced", "verified": True},
+                {"name": "Pandas", "proficiency": "Intermediate", "verified": True},
+                {"name": "Excel", "proficiency": "Intermediate", "verified": True},
+                {"name": "SQL", "proficiency": "Intermediate", "verified": True},
+            ],
+            "projects": [
+                {"title": "Sales Dashboard", "description": "Analyzed sales CSVs in Python and Excel", "tech_stack": ["Python", "Pandas", "Excel"], "highlights": ["Automated KPI summary"]}
+            ],
+        },
+    )
+    assert upd.status_code == 200
+    upd_json = upd.json()
+    assert upd_json["completion_percent"] == 90
+    missing_keys = [i["key"] for i in upd_json["completion_checklist"] if not i["completed"]]
+    assert missing_keys == ["certifications_or_experience"]
+
+    # Adding a certification completes 100%
+    upd2 = client.put(
+        "/api/v1/profile",
+        headers=headers,
+        json={"certifications": ["Python Data Science — NPTEL"]},
+    )
+    assert upd2.status_code == 200
+    assert upd2.json()["completion_percent"] == 100
+    assert all(i["completed"] for i in upd2.json()["completion_checklist"])
+
+    # 5. Live jobs fetched from public APIs (Remotive & Arbeitnow) + sync endpoint
+    sync_resp = client.post("/api/v1/jobs/sync", headers=headers)
+    assert sync_resp.status_code == 200
+    assert sync_resp.json()["total_jobs"] >= 5
+
+    jobs_resp = client.get("/api/v1/jobs", headers=headers)
+    assert jobs_resp.status_code == 200
+    live_jobs = jobs_resp.json()
+    assert len(live_jobs) >= 5
+    assert any("Live API" in j["source"] for j in live_jobs)
+
+    # 6. User-Provided JD ingestion (real custom job)
+    ingest_resp = client.post(
+        "/api/v1/jobs/ingest",
+        headers=headers,
+        json={
+            "title": "Data Analyst Intern",
+            "company": "Acme Analytics",
+            "location": "Remote",
+            "work_mode": "Remote",
+            "job_type": "Internship",
+            "experience_level": "Fresher",
+            "salary_or_stipend": "20000/month",
+            "description": "Required skills: Python, Pandas, Excel, SQL, Power BI, Tableau. Bachelor's student.",
+            "original_url": "https://careers.acme-analytics.example/intern",
+        },
+    )
+    assert ingest_resp.status_code == 201
+    da_job = ingest_resp.json()
+    assert da_job["match"]["overall_score"] > 50
+    assert "Python" in da_job["match"]["matching_skills"]
+    assert "Power BI" in da_job["match"]["missing_skills"]
+
+    # 7. Generate tailored job-ready LaTeX resume (must NOT invent Power BI or Tableau!)
+    gen_resp = client.post(
+        "/api/v1/resumes/generate",
+        headers=headers,
+        json={"job_id": da_job["id"], "template": "latex-classic"},
+    )
+    assert gen_resp.status_code == 201
+    resume = gen_resp.json()
+    assert "Power BI" not in resume["content_json"]["skills"]
+    assert "Python" in resume["content_json"]["skills"]
+
+    # 8. Export LaTeX (.tex), PDF, and DOCX
+    latex_json = client.get(f"/api/v1/resumes/{resume['id']}/latex", headers=headers)
+    assert latex_json.status_code == 200
+    assert "\\documentclass" in latex_json.json()["latex"]
+    assert "\\section{Projects}" in latex_json.json()["latex"]
+
+    tex_resp = client.get(f"/api/v1/resumes/{resume['id']}/export?format=tex", headers=headers)
+    assert tex_resp.status_code == 200
+    assert b"\\begin{document}" in tex_resp.content
+
+    pdf_resp = client.get(f"/api/v1/resumes/{resume['id']}/export?format=pdf", headers=headers)
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF")
+
+    docx_resp = client.get(f"/api/v1/resumes/{resume['id']}/export?format=docx", headers=headers)
+    assert docx_resp.status_code == 200
+    assert len(docx_resp.content) > 1000
+
+    # 9. Run ATS Analysis
+    ats_resp = client.post(
+        f"/api/v1/resumes/{resume['id']}/analyze",
+        headers=headers,
+        json={"job_id": da_job["id"]},
+    )
+    assert ats_resp.status_code == 200
+    assert ats_resp.json()["contact_info_status"] == "Complete"
+
+    # 10. Skill Gap Coach
+    gap_resp = client.get(f"/api/v1/jobs/{da_job['id']}/skill-gaps", headers=headers)
+    assert gap_resp.status_code == 200
+    gap = gap_resp.json()
+    assert "Power BI" in gap["missing_skills"]
+    powerbi_item = next(i for i in gap["items"] if i["skill"] == "Power BI")
+    assert len(powerbi_item["resources"]) >= 1
+
+    # 11. Application Tracker + Dashboard + Integrations
+    app_resp = client.post(
+        "/api/v1/applications",
+        headers=headers,
+        json={"job_id": da_job["id"], "resume_id": resume["id"], "status": "Saved", "notes": "Learning Power BI"},
+    )
+    assert app_resp.status_code == 201
+    app_id = app_resp.json()["id"]
+
+    patch_resp = client.patch(
+        f"/api/v1/applications/{app_id}",
+        headers=headers,
+        json={"status": "Applied", "applied_date": "2026-12-08"},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["status"] == "Applied"
+
+    dash_resp = client.get("/api/v1/dashboard", headers=headers)
+    assert dash_resp.status_code == 200
+    assert dash_resp.json()["applications_count"] == 1
+
+    int_resp = client.put(
+        "/api/v1/integrations",
+        headers=headers,
+        json=[{"provider": "github", "handle_or_url": "https://github.com/priya", "authorized": True}],
+    )
+    assert int_resp.status_code == 200
+
+    # 12. User isolation security check
+    token2 = _register_and_token(client, "other@test.edu", "Other Student")
+    headers2 = {"Authorization": f"Bearer {token2}"}
+    assert client.get(f"/api/v1/resumes/{resume['id']}/export?format=pdf", headers=headers2).status_code == 404
+    assert client.patch(f"/api/v1/applications/{app_id}", headers=headers2, json={"status": "Rejected"}).status_code == 404
+
+
+def test_ligature_and_summary_resume_parser():
+    from app.services.resume_parser import parse_resume_text
+
+    raw = (
+        "Vaibhav Bhawsar\n+91 7389681346\nIndore, M.P\nvaibhav@example.com\n"
+        "Professional Summary\nCSE student skilled in Python and SQL.\n"
+        "Projects\nTrading System\n• Built pipeline for signal\ngeneration.\n"
+        "Certi\ufb01cations\nDSA Certi\ufb01cation in C++\n"
+        "Extra Curricular Activities\nSports Captain\n• Led team.\n"
+    )
+    parsed = parse_resume_text("sample.pdf", raw)
+    assert parsed["extracted_location"] == "Indore, M.P"
+    assert "CSE student skilled in Python and SQL." in parsed["extracted_summary"]
+    assert len(parsed["projects"]) == 1
+    assert parsed["projects"][0]["highlights"] == ["Built pipeline for signal generation."]
+    assert parsed["certifications"] == ["DSA Certification in C++"]
+    assert parsed["achievements"] == ["Sports Captain"]
