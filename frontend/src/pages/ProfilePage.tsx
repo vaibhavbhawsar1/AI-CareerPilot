@@ -525,7 +525,9 @@ export const ProfilePage: React.FC = () => {
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
               <input
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                autoComplete="off"
+                placeholder="Enter full name"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 value={profile.full_name}
                 onChange={(e) => setProfile({ ...profile, full_name: e.target.value })}
               />
@@ -533,7 +535,9 @@ export const ProfilePage: React.FC = () => {
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
               <input
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                autoComplete="off"
+                placeholder="Enter email address"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
                 value={profile.email}
                 onChange={(e) => setProfile({ ...profile, email: e.target.value })}
               />

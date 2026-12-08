@@ -132,9 +132,6 @@ def update_profile(
                     )
                 )
 
-    if payload.full_name:
-        current_user.full_name = payload.full_name
-
     if payload.education is not None:
         db.query(Education).filter(Education.profile_id == profile.id).delete()
         for edu in payload.education:
@@ -265,8 +262,8 @@ def reset_profile_data(
         integ.authorized = False
         integ.last_synced_at = None
 
-    profile.full_name = current_user.full_name
-    profile.email = current_user.email
+    profile.full_name = ""
+    profile.email = ""
     profile.phone = ""
     profile.location = ""
     profile.headline = ""

@@ -652,10 +652,12 @@ def test_session_boot_id_non_polluting_upload_and_profile_reset(client: TestClie
     assert prof_after_upload["email"] == "freshuser@test.edu"
     assert prof_after_upload["resume_filename"] == ""
 
-    # Reset clears all saved profile data, skills, certifications, and resumes cleanly
+    # Reset clears all saved profile data including Full Name, Email, skills, certifications, and resumes cleanly
     reset_resp = client.delete("/api/v1/profile/reset", headers=headers)
     assert reset_resp.status_code == 200
     reset_json = reset_resp.json()
+    assert reset_json["full_name"] == ""
+    assert reset_json["email"] == ""
     assert reset_json["phone"] == ""
     assert reset_json["skills"] == []
     assert reset_json["certifications"] == []
