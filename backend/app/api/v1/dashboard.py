@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.jobs import _attach_matches_and_status
 from app.core.database import get_db
+from app.core.redis_client import cache_get_json, cache_set_json, invalidate_user_cache
 from app.core.security import get_current_user
 from app.models.models import ActivityLog, Application, Integration, Job, User
 from app.schemas.schemas import ActivityOut, DashboardOut, IntegrationItem
@@ -37,6 +38,11 @@ def get_dashboard(
             recent_activity=[],
         )
 
+    cache_key = f"careerpilot:dashboard:{current_user.id}"
+    cached = cache_get_json(cache_key)
+    if isinstance(cached, dict):
+        return DashboardOut(**cached)
+
     jobs = db.query(Job).all()
     matched_jobs = _attach_matches_and_status(db, current_user, jobs)
     matched_jobs.sort(key=lambda x: x.match.overall_score if x.match else 0, reverse=True)
@@ -57,7 +63,7 @@ def get_dashboard(
         .all()
     )
 
-    return DashboardOut(
+    dashboard_out = DashboardOut(
         profile_completion=calculate_completion(profile),
         completion_checklist=get_completion_checklist(profile),
         average_match_score=avg_score,
@@ -70,6 +76,8 @@ def get_dashboard(
             for l in logs
         ],
     )
+    cache_set_json(cache_key, dashboard_out.model_dump(mode="json"), ttl_seconds=120)
+    return dashboard_out
 
 
 @router.get("/integrations", response_model=List[IntegrationItem])
@@ -155,4 +163,5 @@ def update_integrations(
     sync_saved_resumes_contact(db, profile, prev_contact)
     log_activity(db, profile.id, "Integrations Updated", "Updated authorized platform connections")
     db.commit()
+    invalidate_user_cache(current_user.id, profile.id)
     return list_integrations(current_user=current_user, db=db)

@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.redis_client import cache_get_json, cache_set_json, invalidate_user_cache
 from app.core.security import get_current_user
 from app.models.models import CandidateProfile, Job, Resume, ResumeAnalysis, User
 from app.schemas.schemas import (
@@ -108,6 +109,7 @@ def generate_resume(
     log_activity(db, profile.id, "Resume Generated", f"Created tailored resume: {title}")
     db.commit()
     db.refresh(resume)
+    invalidate_user_cache(current_user.id, profile.id)
     return _serialize_resume(resume, profile)
 
 
@@ -127,6 +129,7 @@ def update_resume(
     log_activity(db, current_user.profile.id, "Resume Edited", f"Updated {resume.title}")
     db.commit()
     db.refresh(resume)
+    invalidate_user_cache(current_user.id, current_user.profile.id)
     return _serialize_resume(resume, current_user.profile)
 
 
@@ -148,6 +151,7 @@ def sync_resume_with_profile(
     log_activity(db, profile.id, "Resume Synced", f"Synced {resume.title} with updated verified profile")
     db.commit()
     db.refresh(resume)
+    invalidate_user_cache(current_user.id, profile.id)
     return _serialize_resume(resume, profile)
 
 
@@ -160,6 +164,7 @@ def delete_resume(
     resume = _get_owned_resume(db, current_user, resume_id)
     db.delete(resume)
     db.commit()
+    invalidate_user_cache(current_user.id, current_user.profile.id if current_user.profile else None)
 
 
 @router.get("/{resume_id}/latex")
@@ -169,8 +174,14 @@ def get_resume_latex(
     db: Session = Depends(get_db),
 ):
     resume = _get_owned_resume(db, current_user, resume_id)
+    cache_key = f"careerpilot:resume:{resume_id}:latex:{current_user.id}"
+    cached = cache_get_json(cache_key)
+    if isinstance(cached, dict) and "latex" in cached:
+        return cached
     hydrated = hydrate_resume_content(resume.content_json, current_user.profile)
-    return {"latex": export_resume_latex(hydrated), "title": resume.title}
+    payload = {"latex": export_resume_latex(hydrated), "title": resume.title}
+    cache_set_json(cache_key, payload, ttl_seconds=300)
+    return payload
 
 
 @router.get("/{resume_id}/export")
@@ -227,6 +238,7 @@ def analyze_resume(
     log_activity(db, current_user.profile.id, "ATS Analyzed", f"ATS score {result['overall_score']}/100 for {resume.title}")
     db.commit()
     db.refresh(analysis)
+    invalidate_user_cache(current_user.id, current_user.profile.id if current_user.profile else None)
 
     return ATSAnalysisOut(
         id=analysis.id,

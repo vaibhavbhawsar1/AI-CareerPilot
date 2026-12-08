@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.redis_client import invalidate_user_cache
 from app.core.security import get_current_user
 from app.models.models import (
     CandidateProfile,
@@ -202,6 +203,7 @@ def update_profile(
     log_activity(db, profile.id, "Profile Updated", "Updated candidate profile & verified details")
     db.commit()
     db.refresh(profile)
+    invalidate_user_cache(current_user.id, profile.id)
     return serialize_profile(profile)
 
 

@@ -5,6 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.redis_client import (
+    cache_get_json,
+    cache_set_json,
+    invalidate_all_jobs_cache,
+    invalidate_user_cache,
+)
 from app.core.security import get_current_user
 from app.models.models import Application, Job, JobMatch, JobRequirement, User
 from app.schemas.schemas import JobIngestRequest, JobMatchSummary, JobOut
@@ -53,6 +59,14 @@ def list_jobs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    filter_sig = hashlib.sha1(
+        f"{role or ''}|{location or ''}|{work_mode or ''}|{job_type or ''}|{experience_level or ''}|{skill or ''}".lower().encode()
+    ).hexdigest()[:16]
+    cache_key = f"careerpilot:jobs:{current_user.id}:{filter_sig}"
+    cached = cache_get_json(cache_key)
+    if isinstance(cached, list):
+        return [JobOut(**item) for item in cached]
+
     jobs = db.query(Job).order_by(Job.posted_at.desc()).all()
     filtered: List[Job] = []
     for j in jobs:
@@ -74,6 +88,7 @@ def list_jobs(
 
     results = _attach_matches_and_status(db, current_user, filtered)
     results.sort(key=lambda x: x.match.overall_score if x.match else 0, reverse=True)
+    cache_set_json(cache_key, [r.model_dump(mode="json") for r in results], ttl_seconds=120)
     return results
 
 
@@ -92,6 +107,7 @@ def sync_jobs_from_live_apis(
             f"Synced live job boards ({summary['inserted']} new, {summary['total_jobs']} total)",
         )
         db.commit()
+    invalidate_all_jobs_cache()
     return summary
 
 
@@ -140,6 +156,7 @@ def ingest_custom_job(
         log_activity(db, current_user.profile.id, "Job Added", f"Added custom JD: {job.title} at {job.company}")
     db.commit()
     db.refresh(job)
+    invalidate_all_jobs_cache()
 
     match_obj = compute_and_store_match(db, current_user.profile, job) if current_user.profile else None
     return serialize_job(job, match_obj)
@@ -151,10 +168,17 @@ def get_recommendations(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    cache_key = f"careerpilot:recommendations:{current_user.id}:{limit}"
+    cached = cache_get_json(cache_key)
+    if isinstance(cached, list):
+        return [JobOut(**item) for item in cached]
+
     jobs = db.query(Job).all()
     results = _attach_matches_and_status(db, current_user, jobs)
     results.sort(key=lambda x: x.match.overall_score if x.match else 0, reverse=True)
-    return results[:limit]
+    top = results[:limit]
+    cache_set_json(cache_key, [r.model_dump(mode="json") for r in top], ttl_seconds=120)
+    return top
 
 
 @router.get("/jobs/{job_id}", response_model=JobOut)
@@ -182,6 +206,7 @@ def recalculate_job_match(
         raise HTTPException(status_code=400, detail="Candidate profile missing.")
 
     m = compute_and_store_match(db, current_user.profile, job)
+    invalidate_user_cache(current_user.id, current_user.profile.id)
     return JobMatchSummary(
         overall_score=m.overall_score,
         skill_coverage_k=m.skill_coverage_k,

@@ -1,34 +1,80 @@
 services:
   db:
     image: postgres:16-alpine
+    container_name: careerpilot-postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: careerpilot
-      POSTGRES_PASSWORD: careerpilot_dev_password
-      POSTGRES_DB: careerpilot
+      POSTGRES_USER: ${POSTGRES_USER:-careerpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-careerpilot_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-careerpilot}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-careerpilot} -d ${POSTGRES_DB:-careerpilot}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: careerpilot-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: careerpilot-backend
+    restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg2://careerpilot:careerpilot_dev_password@db:5432/careerpilot
-      SECRET_KEY: change-me-in-production-careerpilot-secret
-      CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-careerpilot}:${POSTGRES_PASSWORD:-careerpilot_dev_password}@db:5432/${POSTGRES_DB:-careerpilot}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_ENABLED: "true"
+      CACHE_TTL_SECONDS: "120"
+      SQLITE_MIGRATION_PATH: /host_backend/careerpilot.db
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-careerpilot-secret}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}
     ports:
       - "8000:8000"
+    volumes:
+      - ./backend:/host_backend:ro
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api/v1
+    container_name: careerpilot-frontend
+    restart: unless-stopped
     ports:
-      - "5173:5173"
-    environment:
-      VITE_API_URL: http://localhost:8000/api/v1
+      - "5173:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:
+  redisdata:

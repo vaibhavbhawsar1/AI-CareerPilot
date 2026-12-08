@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.redis_client import cache_get_json, cache_set_json
 from app.core.security import get_current_user
 from app.models.models import Job, LearningResource, User
 from app.schemas.schemas import LearningResourceOut, SkillGapReportOut
@@ -23,6 +24,11 @@ def get_job_skill_gaps(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
 
+    cache_key = f"careerpilot:skill_gaps:{current_user.id}:{job_id}"
+    cached = cache_get_json(cache_key)
+    if isinstance(cached, dict):
+        return SkillGapReportOut(**cached)
+
     req_skills = (job.requirements.required_skills if job.requirements else []) or []
     candidate_skills = (
         [cs.skill.name for cs in current_user.profile.candidate_skills if cs.skill]
@@ -30,12 +36,14 @@ def get_job_skill_gaps(
         else []
     )
     gap_data = compute_skill_gaps(db, req_skills, candidate_skills)
-    return SkillGapReportOut(
+    report = SkillGapReportOut(
         job_id=job.id,
         job_title=job.title,
         company=job.company,
         **gap_data,
     )
+    cache_set_json(cache_key, report.model_dump(mode="json"), ttl_seconds=180)
+    return report
 
 
 @router.get("/learning-resources", response_model=List[LearningResourceOut])
@@ -43,12 +51,17 @@ def list_learning_resources(
     skill: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
+    norm = normalize_skill_name(skill).lower() if skill else "all"
+    cache_key = f"careerpilot:learning_resources:{norm}"
+    cached = cache_get_json(cache_key)
+    if isinstance(cached, list):
+        return [LearningResourceOut(**item) for item in cached]
+
     query = db.query(LearningResource)
     if skill:
-        norm = normalize_skill_name(skill).lower()
         query = query.filter(LearningResource.normalized_skill == norm)
     rows = query.order_by(LearningResource.skill_name.asc()).all()
-    return [
+    items = [
         LearningResourceOut(
             id=r.id,
             skill_name=r.skill_name,
@@ -61,3 +74,5 @@ def list_learning_resources(
         )
         for r in rows
     ]
+    cache_set_json(cache_key, [item.model_dump(mode="json") for item in items], ttl_seconds=600)
+    return items

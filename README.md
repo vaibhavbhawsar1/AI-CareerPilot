@@ -29,7 +29,8 @@ cd backend
 ```
 
 - API docs (Swagger UI): `http://127.0.0.1:8000/docs`
-- Uses SQLite (`careerpilot.db`) by default for zero-config startup; set `DATABASE_URL` to use PostgreSQL (see `docker-compose.yml`).
+- Health check (DB & Redis): `http://127.0.0.1:8000/health`
+- Uses SQLite (`careerpilot.db`) by default for local non-Docker startup, and connects automatically to **PostgreSQL** (`DATABASE_URL`) and **Redis** (`REDIS_URL`) when configured or running via Docker Compose (see `.env.example`).
 
 ### 2. Frontend (React + Vite + TypeScript)
 
@@ -41,11 +42,17 @@ npm run dev
 - App URL: `http://localhost:5173`
 - Register a new student account at `/auth?mode=register`, upload a PDF/DOCX resume, and sync live jobs from Remotive & Arbeitnow.
 
-### 3. Docker Compose (Optional PostgreSQL Stack)
+### 3. Docker Compose (Full Stack: PostgreSQL + Redis + FastAPI + Nginx Frontend)
 
 ```powershell
 docker compose up --build
 ```
+
+Services launched on the shared Compose network:
+- **PostgreSQL 16 (`db`)**: port `5432`, persisted in `pgdata` volume. If `backend/careerpilot.db` exists and Postgres starts empty, your local data is automatically migrated on startup (or run `python scripts/migrate_sqlite_to_postgres.py` manually).
+- **Redis 7 (`redis`)**: port `6379`, persisted in `redisdata` volume for dashboard, job catalog, match recommendations, skill-gap, and LaTeX resume caching with automatic invalidation.
+- **FastAPI Backend (`backend`)**: port `8000`
+- **Nginx React Frontend (`frontend`)**: port `5173` (proxies `/api/` to `backend:8000`)
 
 ---
 

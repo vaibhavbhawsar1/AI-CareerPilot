@@ -532,3 +532,87 @@ def test_heal_mixed_projects_and_separate_certifications(client: TestClient):
     docx_res = client.get(f"/api/v1/resumes/{resume_id}/export?format=docx", headers=headers)
     assert docx_res.status_code == 200
     assert len(docx_res.content) > 1000
+
+
+class _InMemoryRedisFake:
+    def __init__(self):
+        self.store = {}
+
+    def ping(self):
+        return True
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def setex(self, key, ttl, val):
+        self.store[key] = val
+        return True
+
+    def delete(self, *keys):
+        removed = 0
+        for k in keys:
+            if k in self.store:
+                del self.store[k]
+                removed += 1
+        return removed
+
+    def scan_iter(self, match="*", count=100):
+        import fnmatch
+
+        for k in list(self.store.keys()):
+            if fnmatch.fnmatch(k, match):
+                yield k
+
+    def close(self):
+        pass
+
+
+def test_redis_caching_health_and_sqlite_migration(client: TestClient, tmp_path):
+    from sqlalchemy import create_engine, func, select
+
+    from app.core.database import Base
+    from app.core.redis_client import reset_redis_client, set_redis_client_for_tests
+    from app.services.db_migration import migrate_sqlite_to_engine
+
+    fake_redis = _InMemoryRedisFake()
+    set_redis_client_for_tests(fake_redis)
+    try:
+        health = client.get("/api/v1/health")
+        assert health.status_code == 200
+        hjson = health.json()
+        assert hjson["database"]["status"] == "connected"
+        assert hjson["redis"]["status"] == "connected"
+
+        token = _register_and_token(client, "rediscache@test.edu", "Karan Patel")
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # First dashboard + jobs fetch writes Redis cache entries
+        d1 = client.get("/api/v1/dashboard", headers=headers)
+        assert d1.status_code == 200
+        assert any(k.startswith("careerpilot:dashboard:") for k in fake_redis.store)
+
+        j1 = client.get("/api/v1/jobs", headers=headers)
+        assert j1.status_code == 200
+        assert any(k.startswith("careerpilot:jobs:") for k in fake_redis.store)
+
+        # Updating profile invalidates user caches cleanly
+        client.put("/api/v1/profile", headers=headers, json={"headline": "Backend & Redis Engineer"})
+        assert not any(k.startswith("careerpilot:dashboard:") for k in fake_redis.store)
+        assert not any(k.startswith("careerpilot:jobs:") for k in fake_redis.store)
+    finally:
+        reset_redis_client()
+
+    # Verify SQLite -> target engine migration preserves rows & skips duplicate imports cleanly
+    target_db = tmp_path / "migrated_target.db"
+    target_engine = create_engine(f"sqlite:///{target_db}", connect_args={"check_same_thread": False})
+    try:
+        copied = migrate_sqlite_to_engine("test_careerpilot.db", target_engine)
+        assert copied["users"] >= 1
+        assert copied["jobs"] >= 1
+        with target_engine.connect() as conn:
+            u_count = conn.execute(select(func.count()).select_from(Base.metadata.tables["users"])).scalar()
+            assert u_count == copied["users"]
+        second_run = migrate_sqlite_to_engine("test_careerpilot.db", target_engine)
+        assert second_run["skipped_existing_users"] == copied["users"]
+    finally:
+        target_engine.dispose()

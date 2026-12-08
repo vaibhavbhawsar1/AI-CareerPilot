@@ -6,8 +6,10 @@ from sqlalchemy import inspect, text
 
 from app.api.v1.router import api_router
 from app.core.config import settings
-from app.core.database import Base, SessionLocal, engine
+from app.core.database import Base, SessionLocal, database_status, engine
+from app.core.redis_client import redis_status, reset_redis_client
 from app.models.models import Resume
+from app.services.db_migration import migrate_sqlite_to_engine
 from app.services.helpers import hydrate_resume_content
 from app.services.seed_data import run_all_seeds
 from sqlalchemy.orm.attributes import flag_modified
@@ -51,6 +53,8 @@ def _heal_saved_resumes(db) -> None:
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _ensure_profile_link_columns()
+    if not settings.DATABASE_URL.startswith("sqlite") and settings.SQLITE_MIGRATION_PATH:
+        migrate_sqlite_to_engine(settings.SQLITE_MIGRATION_PATH, engine)
     db = SessionLocal()
     try:
         run_all_seeds(db)
@@ -58,6 +62,7 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
     yield
+    reset_redis_client()
 
 
 app = FastAPI(
@@ -79,5 +84,14 @@ app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/health")
+@app.get(f"{settings.API_V1_PREFIX}/health")
 def health_check():
-    return {"status": "ok", "service": settings.PROJECT_NAME}
+    db_info = database_status()
+    cache_info = redis_status()
+    overall = "ok" if db_info["status"] == "connected" else "degraded"
+    return {
+        "status": overall,
+        "service": settings.PROJECT_NAME,
+        "database": db_info,
+        "redis": cache_info,
+    }

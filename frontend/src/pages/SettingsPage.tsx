@@ -1,10 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Link2, Save, Shield } from 'lucide-react';
+import { CheckCircle2, Database, Link2, Save, Server, Shield } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { IntegrationItem } from '../types';
 
+interface HealthStatus {
+  status: string;
+  service: string;
+  database?: { dialect: string; status: string };
+  redis?: { enabled: boolean; status: string; url: string };
+}
+
 export const SettingsPage: React.FC = () => {
   const [items, setItems] = useState<IntegrationItem[]>([]);
+  const [infraHealth, setInfraHealth] = useState<HealthStatus | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -13,6 +21,9 @@ export const SettingsPage: React.FC = () => {
     apiRequest<IntegrationItem[]>('/integrations')
       .then(setItems)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load integrations'));
+    apiRequest<HealthStatus>('/health')
+      .then(setInfraHealth)
+      .catch(() => {});
   }, []);
 
   const handleSave = async () => {
@@ -105,6 +116,39 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {infraHealth && (
+        <div className="bg-cream-50 rounded-2xl border border-cream-200 p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-obsidian-900 flex items-center gap-2">
+              <Server className="h-4 w-4 text-oak-600" /> Infrastructure Connections
+            </h2>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-obsidian-900 text-oak-200 uppercase">
+              {infraHealth.status}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="rounded-xl bg-white border border-cream-200 p-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-obsidian-800">
+                <Database className="h-4 w-4 text-oak-600" />
+                Database ({infraHealth.database?.dialect || 'unknown'})
+              </div>
+              <span className="font-bold text-obsidian-900 capitalize">
+                {infraHealth.database?.status || 'unknown'}
+              </span>
+            </div>
+            <div className="rounded-xl bg-white border border-cream-200 p-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-obsidian-800">
+                <Server className="h-4 w-4 text-oak-600" />
+                Redis Cache
+              </div>
+              <span className="font-bold text-obsidian-900 capitalize">
+                {infraHealth.redis?.status || 'disabled'}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

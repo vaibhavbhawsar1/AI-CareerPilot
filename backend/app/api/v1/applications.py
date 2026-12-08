@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.redis_client import invalidate_user_cache
 from app.core.security import get_current_user
 from app.models.models import Application, Job, JobMatch, Resume, User
 from app.schemas.schemas import ApplicationCreate, ApplicationOut, ApplicationPatch
@@ -104,6 +105,7 @@ def create_or_save_application(
     log_activity(db, profile.id, f"Job {payload.status}", f"{job.title} at {job.company}")
     db.commit()
     db.refresh(app)
+    invalidate_user_cache(current_user.id, profile.id)
     return _serialize_app(db, app)
 
 
@@ -142,6 +144,7 @@ def update_application(
     log_activity(db, profile.id, f"Application -> {app.status}", f"{app.job.title} at {app.job.company}")
     db.commit()
     db.refresh(app)
+    invalidate_user_cache(current_user.id, profile.id)
     return _serialize_app(db, app)
 
 
@@ -165,6 +168,7 @@ def unsave_job_application(
     db.delete(app)
     log_activity(db, current_user.profile.id, "Job Unsaved", f"{job_title} at {company}".strip())
     db.commit()
+    invalidate_user_cache(current_user.id, current_user.profile.id)
 
 
 @router.delete("/{application_id}", status_code=204)
@@ -184,3 +188,4 @@ def delete_application(
         raise HTTPException(status_code=404, detail="Application not found.")
     db.delete(app)
     db.commit()
+    invalidate_user_cache(current_user.id, current_user.profile.id)
